@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0d0d">
+<meta name="description" content="Tyre Man ERP: inventory, sales, deliveries, vendors and financials for tyres, rims and parts.">
+<link rel="icon" type="image/png" href="assets/tyreman-logo.png">
+<title>Tyre Man ERP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+
+</head>
+<body>
+<div class="app" id="app" data-rail="dark">
+  <aside class="rail" aria-label="Modules">
+    <div class="brand"><div class="brand-mark bmark">TM</div><div style="min-width:0"><b class="bname">Tyre Man</b><small class="bsub">Online Enterprises</small></div></div>
+    <nav class="nav" id="nav"></nav>
+    <button class="brand-btn" id="bBrand"><span class="swatch"></span>Brand &amp; theme</button>
+    <div class="rail-foot">Prototype with sample data<br>New entries reset on reload</div>
+  </aside>
+  <main>
+    <div class="top">
+      <div class="m-brand"><div class="brand-mark bmark">TM</div><div><b class="bname">Tyre Man</b><small class="bsub">Online Enterprises</small></div></div>
+      <h1 id="title">Dashboard</h1>
+      <div class="filters" id="filters"></div>
+    </div>
+    <div class="content" id="view"></div>
+  </main>
+</div>
+<nav class="bnav" id="bnav" aria-label="Main"></nav>
+<div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
+<div id="tip" role="tooltip"></div>
+<div class="overlay" id="ov"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+<aside class="drawer" id="drawer" aria-label="Details"></aside>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="js/app.js"></script>
+
+</body>
+</html>
