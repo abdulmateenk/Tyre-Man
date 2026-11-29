@@ -2,5 +2,3 @@
 Thumbs.db
 node_modules/
 *.log
-# generated at deploy time from environment variables
-js/config.js

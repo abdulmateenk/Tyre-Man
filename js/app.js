@@ -274,9 +274,8 @@ const BOTTOM=['dashboard','inventory','orders','financials'];
 function renderNav(){
   $('#nav').innerHTML=VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}" ${S.view===k?'aria-current="page"':''}>${svg(ic)}${l}</a>`).join('');
   $('#bnav').innerHTML=BOTTOM.map(k=>{const v=VIEWS.find(x=>x[0]===k);return `<a href="#${k}" class="${S.view===k?'on':''}">${svg(v[3])}${v[2]}</a>`}).join('')+`<button id="bMoreNav" class="${BOTTOM.includes(S.view)?'':'on'}">${svg('<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>')}More</button>`;
-  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+`<button class="row" id="bSignOut2">${svg('<path d="M8 4H4v12h4M13 6l4 4-4 4M17 10H8"/>')}Sign out</button>`;
+  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+``;
   $('#bMoreNav').onclick=()=>$('#sheet').classList.add('open');
-  $('#bSignOut2').onclick=signOut;
 }
 function renderFilters(){
   const showCat=['dashboard','orders','financials','ledger'].includes(S.view);
@@ -681,37 +680,111 @@ function closeDrawer(){$('#drawer').classList.remove('open')}
 function openModal(html,onMount){$('#modal').innerHTML=html;$('#ov').classList.add('open');onMount&&onMount()}
 function closeModal(){$('#ov').classList.remove('open');applyBrand()}
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2800)}
+/* ================= searchable dropdown =================
+   options: [{value,label,sub,group,keys,disabled}]. Type to filter; arrow keys, Enter and Escape work. */
+function combo(host,{options,value='',placeholder='Type to search…',label='',onChange,emptyText='No matches. Try a size, brand or car.'}){
+  host.classList.add('combo');
+  const id='cb'+Math.random().toString(36).slice(2,8);
+  host.innerHTML=`<input class="combo-in" role="combobox" aria-expanded="false" aria-controls="${id}" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}" ${label?`aria-label="${esc(label)}"`:''}><span class="combo-caret" aria-hidden="true"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><ul class="combo-list" id="${id}" role="listbox" hidden></ul>`;
+  const inp=host.querySelector('input'),list=host.querySelector('ul');
+  let opts=options,cur=value,active=-1,shown=[];
+  const labelOf=v=>(opts.find(o=>o.value===v)||{}).label||'';
+  const norm=t=>String(t??'').toLowerCase().replace(/[\s\/\-.,]+/g,'');
+  inp.value=labelOf(cur);
+  const draw=q=>{const n=norm(q);shown=opts.filter(o=>!n||norm([o.label,o.sub,o.group,o.keys].join(' ')).includes(n));
+    let g=null,h='';
+    shown.forEach((o,i)=>{if(o.group&&o.group!==g){g=o.group;h+=`<li class="combo-grp" role="presentation">${esc(g)}</li>`}
+      h+=`<li role="option" id="${id}-${i}" data-i="${i}" class="combo-opt${o.disabled?' dis':''}${o.value===cur?' sel':''}" aria-selected="${o.value===cur}"${o.disabled?' aria-disabled="true"':''}><span>${esc(o.label)}</span>${o.sub?`<small>${esc(o.sub)}</small>`:''}</li>`});
+    list.innerHTML=h||`<li class="combo-empty">${esc(emptyText)}</li>`;active=-1;inp.removeAttribute('aria-activedescendant')};
+  const open=()=>{draw('');list.hidden=false;inp.setAttribute('aria-expanded','true');const s=list.querySelector('.sel');if(s)s.scrollIntoView({block:'nearest'})};
+  const close=()=>{list.hidden=true;inp.setAttribute('aria-expanded','false');inp.value=labelOf(cur)};
+  const choose=i=>{const o=shown[i];if(!o||o.disabled)return;cur=o.value;inp.value=o.label;close();onChange&&onChange(cur)};
+  const setActive=i=>{const els=[...list.querySelectorAll('.combo-opt')];if(!els.length)return;active=(i+els.length)%els.length;els.forEach((e,k)=>e.classList.toggle('act',k===active));inp.setAttribute('aria-activedescendant',els[active].id);els[active].scrollIntoView({block:'nearest'})};
+  inp.onfocus=()=>{inp.select();open()};
+  inp.onclick=()=>{if(list.hidden)open()};
+  inp.oninput=e=>{e.stopPropagation();draw(inp.value);list.hidden=false;inp.setAttribute('aria-expanded','true');if(shown.some(o=>!o.disabled))setActive(0)};
+  inp.onkeydown=e=>{
+    if(e.key==='ArrowDown'){e.preventDefault();if(list.hidden)open();setActive(active+1)}
+    else if(e.key==='ArrowUp'){e.preventDefault();setActive(active-1)}
+    else if(e.key==='Enter'){e.preventDefault();if(!list.hidden&&active>=0)choose(+list.querySelectorAll('.combo-opt')[active].dataset.i)}
+    else if(e.key==='Escape'){if(!list.hidden){e.preventDefault();e.stopPropagation();close()}}
+    else if(e.key==='Tab')close()};
+  inp.onblur=()=>setTimeout(()=>{if(!host.contains(document.activeElement))close()},150);
+  list.onmousedown=e=>e.preventDefault();
+  list.onclick=e=>{const li=e.target.closest('.combo-opt');if(li)choose(+li.dataset.i)};
+  return{get value(){return cur},set value(v){cur=v;inp.value=labelOf(v)},setOptions(o){opts=o;if(!opts.some(x=>x.value===cur))cur='';inp.value=labelOf(cur)},input:inp};
+}
+const carOptions=(anyLabel)=>[{value:'',label:anyLabel},...CARS.map(([c])=>({value:c,label:c,keys:c.split(' ').slice(1).join(' ')}))];
+const skuLabel=s=>s.cat==='Tyres'?`${s.brand} ${s.size} ${s.name}`:`${s.brand} ${s.name}`;
+
+/* ================= new sale ================= */
+const PAY_BY_CHANNEL={Shop:['Cash','Card','Bank transfer','JazzCash','EasyPaisa'],Online:['COD','Bank transfer','JazzCash'],Dealer:['Dealer credit (30 days)','Bank transfer','Cash']};
+function defaultLabour(s,q){if(!s)return 0;return s.cat==='Tyres'?SERVICES.fit.price*q:s.cat==='Rims'?SERVICES.rimfit.price:s.sku.startsWith('OIL')?SERVICES.oil.price:500}
 function modalSale(){
-  openModal(`<h3>New sale</h3><div class="note" style="margin:0">Stock is taken from the oldest shipment first, so the real landed cost goes into the profit.</div>
+  const st={ch:'Shop',car:'',sku:'',labour:false,labourDirty:false};
+  openModal(`<h3>New sale</h3><div class="note" style="margin:0">The oldest stock is sold first, so the real cost goes into the profit.</div>
   <form class="form" id="f" onsubmit="return false">
    <label>Channel<select id="s_ch">${CHANNELS.map(c=>`<option>${c}</option>`).join('')}</select></label>
-   <label>Car<select id="s_car"><option value="">Any car</option>${CARS.map(([c])=>`<option>${c}</option>`).join('')}</select></label>
-   <label class="full">Item<select id="s_item"></select></label>
-   <label>Quantity<input id="s_qty" type="number" min="1" step="1" value="4"></label>
-   <label>Price each (Rs)<input id="s_price" type="number" min="0" step="100"></label>
+   <div class="fld"><span class="fld-l" id="l_car">Car</span><div id="s_car"></div></div>
+   <div class="fld full"><span class="fld-l" id="l_item">Item</span><div id="s_item"></div></div>
+   <label>Quantity<input id="s_qty" type="number" min="1" step="1" value="4" inputmode="numeric"></label>
+   <label>Price each (Rs)<input id="s_price" type="number" min="0" step="100" inputmode="decimal"></label>
    <label>Customer<input id="s_name" value="Walk-in customer"></label>
-   <label>City<select id="s_city"><option>Karachi</option>${CITIES.map(([c])=>`<option>${c}</option>`).join('')}</select></label>
-   <label>Courier (online)<select id="s_cour">${COURIERS.map(([c])=>`<option>${c}</option>`).join('')}</select></label>
-   <label>Payment<select id="s_pay"><option>Cash</option><option>Card</option><option>Bank transfer</option><option>COD</option><option>Dealer credit (30 days)</option></select></label>
-   <label class="full" style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="s_fit" checked style="width:auto;height:auto"> Add fitting &amp; balancing (shop, tyres only)</label>
+   <label>City<select id="s_city"></select></label>
+   <label>Courier<select id="s_cour">${COURIERS.map(([c])=>`<option>${c}</option>`).join('')}</select><span class="hint" id="h_cour"></span></label>
+   <label>Payment<select id="s_pay"></select></label>
+   <div class="full" id="s_labwrap">
+     <label class="check"><input type="checkbox" id="s_lab"> Add fitting / labour charges</label>
+     <div class="sub-fields" id="s_labf" hidden>
+       <label>Fitting &amp; labour charges (Rs)<input id="s_labamt" type="number" min="0" step="100" inputmode="decimal"></label>
+       <label>Labour name<input id="s_labname" list="staffList" placeholder="Who did the fitting?" autocomplete="off"><datalist id="staffList">${SHOP_STAFF.map(n=>`<option value="${n}">`).join('')}</datalist></label>
+     </div>
+   </div>
    <div class="calc" id="s_calc"></div></form><div class="err" id="s_err" role="alert"></div>
    <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save sale</button></div>`,()=>{
-    const fill=()=>{const car=$('#s_car').value;const items=SKUS.filter(s=>!car||!s.fits.length||s.fits.includes(car));$('#s_item').innerHTML=['Tyres','Rims','Oils & Parts'].map(c=>`<optgroup label="${c}">${items.filter(s=>s.cat===c).map(s=>`<option value="${s.sku}">${esc(s.brand+' '+(s.cat==='Tyres'?s.size+' '+s.name:s.name))} · ${stockOf(s.sku)} in stock</option>`).join('')}</optgroup>`).join('');const firstIn=[...$('#s_item').options].find(o=>stockOf(o.value)>0);if(firstIn)$('#s_item').value=firstIn.value;setPrice()};
-    const setPrice=()=>{const s=SKU($('#s_item').value);if(!s)return;$('#s_price').value=$('#s_ch').value==='Dealer'?Math.round(s.cost*1.14/100)*100:s.price;$('#s_qty').value=Math.max(1,Math.min(stockOf(s.sku),s.cat==='Tyres'?4:1));calc()};
-    const calc=()=>{const s=SKU($('#s_item').value);if(!s)return;const q=+$('#s_qty').value||0,p=+$('#s_price').value||0;const st=skuStock(s);const fifo=lots.filter(l=>l.sku===s.sku&&l.date<=TODAY&&lotLeft(l)>0).sort((a,b)=>a.date<b.date?-1:1);let left=q,c=0;for(const l of fifo){const t=Math.min(left,lotLeft(l));c+=t*l.unit;left-=t;if(!left)break}
-      $('#s_calc').innerHTML=`<span>Sale <b>${rs(p*q)}</b></span><span>Landed cost <b>${rs(c)}</b></span><span>Gross profit <b class="${p*q-c<0?'neg':''}">${rs(p*q-c)}</b></span><span>Stock after <b class="${st.qty-q<s.reorder?'neg':''}">${st.qty-q}</b></span>`};
-    $('#s_car').onchange=fill;$('#s_item').onchange=setPrice;$('#s_ch').onchange=()=>{setPrice();$('#s_pay').value=$('#s_ch').value==='Dealer'?'Dealer credit (30 days)':$('#s_ch').value==='Online'?'COD':'Cash'};
-    ['s_qty','s_price'].forEach(x=>$('#'+x).oninput=calc);fill();
+    const itemOpts=()=>['Tyres','Rims','Oils & Parts'].flatMap(c=>SKUS.filter(s=>s.cat===c&&(!st.car||!s.fits.length||s.fits.includes(st.car))).map(s=>{const q=stockOf(s.sku);return{value:s.sku,label:skuLabel(s),sub:q?`${q} in stock · ${rs(s.price)}`:'Out of stock',group:c,keys:s.fits.join(' ')+' '+s.sku,disabled:!q}}));
+    const carC=combo($('#s_car'),{options:carOptions('Any car'),value:'',placeholder:'Any car',label:'Car',onChange:v=>{st.car=v;itemC.setOptions(itemOpts());if(!itemC.value)pickFirst();else setItem(itemC.value)}});
+    const itemC=combo($('#s_item'),{options:itemOpts(),placeholder:'Search size, brand or car…',label:'Item',onChange:v=>setItem(v)});
+    const pickFirst=()=>{const f=itemOpts().find(o=>!o.disabled);itemC.value=f?f.value:'';setItem(itemC.value)};
+    const setItem=sku=>{st.sku=sku;const s=SKU(sku);if(!s){calc();return}
+      $('#s_price').value=st.ch==='Dealer'?Math.round(s.cost*1.14/100)*100:s.price;
+      $('#s_qty').value=Math.max(1,Math.min(stockOf(s.sku),s.cat==='Tyres'?4:1));st.labourDirty=false;labourDefault();calc()};
+    const labourDefault=()=>{if(!st.labourDirty)$('#s_labamt').value=defaultLabour(SKU(st.sku),+$('#s_qty').value||0)};
+    const setChannel=()=>{st.ch=$('#s_ch').value;const shop=st.ch==='Shop',online=st.ch==='Online';
+      $('#s_city').innerHTML=shop?'<option>Karachi</option>':CITIES.map(([c])=>`<option>${c}</option>`).join('');$('#s_city').disabled=shop;
+      $('#s_cour').disabled=!online;$('#h_cour').textContent=online?'':shop?'Not needed for shop sales':'Dealers are sent by cargo';
+      $('#s_pay').innerHTML=PAY_BY_CHANNEL[st.ch].map(p=>`<option>${p}</option>`).join('');
+      $('#s_labwrap').hidden=!shop;if(!shop){$('#s_lab').checked=false;$('#s_labf').hidden=true}
+      if(st.sku)setItem(st.sku);else calc()};
+    const calc=()=>{const s=SKU(st.sku);if(!s){$('#s_calc').innerHTML='<span>Choose an item to see the totals</span>';return}
+      const q=+$('#s_qty').value||0,p=+$('#s_price').value||0,lab=$('#s_lab').checked?(+$('#s_labamt').value||0):0;
+      const fifo=lots.filter(l=>l.sku===s.sku&&l.date<=TODAY&&lotLeft(l)>0).sort((a,b)=>a.date<b.date?-1:1);let left=q,c=0;for(const l of fifo){const t=Math.min(left,lotLeft(l));c+=t*l.unit;left-=t;if(!left)break}
+      const left2=stockOf(s.sku)-q;
+      $('#s_calc').innerHTML=`<span>Items <b>${rs(p*q)}</b></span>${lab?`<span>Fitting &amp; labour <b>${rs(lab)}</b></span>`:''}<span>Total <b>${rs(p*q+lab)}</b></span><span>Cost <b>${rs(c)}</b></span><span>Gross profit <b class="${p*q+lab-c<0?'neg':''}">${rs(p*q+lab-c)}</b></span><span>Stock after <b class="${left2<s.reorder?'neg':''}">${left2}</b></span>`};
+    $('#s_ch').onchange=setChannel;
+    $('#s_qty').oninput=()=>{labourDefault();calc()};$('#s_price').oninput=calc;
+    $('#s_lab').onchange=e=>{$('#s_labf').hidden=!e.target.checked;if(e.target.checked){labourDefault();$('#s_labname').focus()}calc()};
+    $('#s_labamt').oninput=()=>{st.labourDirty=true;calc()};
+    setChannel();pickFirst();
     $('#mCancel').onclick=closeModal;
-    $('#mSave').onclick=()=>{const s=SKU($('#s_item').value),q=Math.floor(+$('#s_qty').value||0),p=+$('#s_price').value||0,ch=$('#s_ch').value;
-      if(q<1){$('#s_err').textContent='Quantity must be at least 1.';return}
-      if(q>stockOf(s.sku)){$('#s_err').textContent=`Only ${stockOf(s.sku)} in stock.`;return}
-      const ref=`SO-${seq.SO}`;const t=take(s.sku,q,TODAY,ref,'sale');const lines=[{sku:s.sku,cat:s.cat,desc:skuName(s)+(s.cat==='Tyres'?' '+s.name:''),qty:q,price:p,cost:t.cost,used:t.used}];
-      if(ch==='Shop'&&s.cat==='Tyres'&&$('#s_fit').checked)lines.push({cat:'Services',desc:SERVICES.fit.desc,qty:q,price:SERVICES.fit.price,cost:0});
-      const city=ch==='Shop'?'Karachi':$('#s_city').value;
-      const o=buildOrder({date:TODAY,channel:ch,customer:$('#s_name').value.trim()||'Walk-in customer',phone:'—',city,car:$('#s_car').value||'—',lines,staff:'You',courier:$('#s_cour').value,dealer:ch==='Dealer'});
-      if(ch==='Online'){o.status='Packed';const pay=$('#s_pay').value;o.pay=pay==='COD'?'COD':pay;o.paid=pay==='COD'?0:o.revenue;o.payStatus=pay==='COD'?'Not collected':'Paid'}
-      closeModal();toast(`${o.id} saved. ${s.sku} stock is now ${stockOf(s.sku)}.`);render()};
+    $('#mSave').onclick=()=>{const err=t=>$('#s_err').textContent=t;
+      const s=SKU(st.sku),q=Math.floor(+$('#s_qty').value||0),p=+$('#s_price').value||0,ch=st.ch;
+      if(!s)return err('Choose the item you are selling.');
+      if(q<1)return err('Quantity must be at least 1.');
+      if(q>stockOf(s.sku))return err(`Only ${stockOf(s.sku)} in stock.`);
+      const withLab=ch==='Shop'&&$('#s_lab').checked,lab=+$('#s_labamt').value||0,labName=$('#s_labname').value.trim();
+      if(withLab&&lab<=0)return err('Enter the fitting / labour charges, or untick the box.');
+      if(withLab&&!labName)return err('Enter the labour name.');
+      const ref=`SO-${seq.SO}`;const t=take(s.sku,q,TODAY,ref,'sale');
+      const lines=[{sku:s.sku,cat:s.cat,desc:skuName(s)+(s.cat==='Tyres'?' '+s.name:''),qty:q,price:p,cost:t.cost,used:t.used}];
+      if(withLab)lines.push({cat:'Services',desc:`Fitting & labour – ${labName}`,qty:1,price:lab,cost:0});
+      const pay=$('#s_pay').value,city=ch==='Shop'?'Karachi':$('#s_city').value;
+      const o=buildOrder({date:TODAY,channel:ch,customer:$('#s_name').value.trim()||'Walk-in customer',phone:'—',city,car:st.car||'—',lines,staff:withLab?labName:(ch==='Online'?'Online desk':'Counter'),courier:$('#s_cour').value,dealer:ch==='Dealer',fixedStatus:ch==='Online'?'Packed':undefined});
+      o.pay=pay;
+      if(ch==='Online'){o.paid=pay==='COD'?0:o.revenue;o.payStatus=pay==='COD'?'Not collected':'Paid'}
+      else if(ch==='Dealer'){o.status='In transit';const credit=pay.startsWith('Dealer credit');o.paid=credit?0:o.revenue;o.payStatus=credit?'Unpaid':'Paid'}
+      else{o.paid=o.revenue;o.payStatus='Paid'}
+      closeModal();toast(`Sale saved for ${o.customer}. ${skuName(s)} stock is now ${stockOf(s.sku)}.`);render()};
   });
 }
 /* ================= vendors: ledger, screens, add inventory ================= */
@@ -815,15 +888,17 @@ function modalPayVendor(id){
 let stockDraft=null;
 function modalAddStock(opts={}){
   const goodsV=()=>VENDORS.filter(v=>!COST_TYPES.includes(v.type));
-  const D=stockDraft&&!opts.vendor?stockDraft:{vendor:opts.vendor||'',imported:null,invoice:'',date:TODAY,lines:[{sku:'',qty:'',unit:'',dot:''}],freight:0,duties:0,clearing:0,transport:0,pay:'credit',paidAmt:0,method:'Bank transfer',costsPaid:true};
+  const D=stockDraft&&!opts.vendor?stockDraft:{vendor:opts.vendor||'',car:'',imported:null,invoice:'',date:TODAY,lines:[{sku:'',qty:'',unit:'',dot:''}],freight:0,duties:0,clearing:0,transport:0,pay:'credit',paidAmt:0,method:'Bank transfer',costsPaid:true};
   stockDraft=D;
   const isImport=()=>D.imported??(D.vendor?!/Karachi|Lahore|Pakistan/i.test(VEN(D.vendor).city):false);
   const vItems=()=>D.vendor?venItems(D.vendor):[];
   const lastBase=sku=>{const it=vItems().find(i=>i.sku===sku);return it?Math.round(it.base):null};
   const goods=()=>D.lines.reduce((s,l)=>s+(+l.qty||0)*(+l.unit||0),0);
   const extras=()=>isImport()?(+D.freight||0)+(+D.duties||0)+(+D.clearing||0)+(+D.transport||0):(+D.transport||0);
-  const opt=(sku)=>{const vi=vItems().map(i=>i.sku);const grp=(label,list)=>list.length?`<optgroup label="${label}">${list.map(x=>`<option value="${x.sku}" ${x.sku===sku?'selected':''}>${esc(x.cat==='Tyres'?`${x.brand} ${x.size} ${x.name}`:`${x.brand} ${x.name}`)}</option>`).join('')}</optgroup>`:'';
-    return `<option value="">Choose item…</option>`+grp('Bought from this vendor before',SKUS.filter(x=>vi.includes(x.sku)))+['Tyres','Rims','Oils & Parts'].map(c=>grp(c,SKUS.filter(x=>x.cat===c&&!vi.includes(x.sku)))).join('')};
+  const itemOpts=()=>{const vi=vItems();const fit=x=>!D.car||!x.fits.length||x.fits.includes(D.car);
+    const o=x=>({value:x.sku,label:skuLabel(x),keys:x.fits.join(' ')+' '+x.sku});
+    return [...vi.map(i=>SKU(i.sku)).filter(x=>x&&fit(x)).map(x=>({...o(x),group:'Bought from this vendor before',sub:`Last price ${rs(vi.find(i=>i.sku===x.sku).base)} · ${stockOf(x.sku)} in stock`})),
+      ...['Tyres','Rims','Oils & Parts'].flatMap(c=>SKUS.filter(x=>x.cat===c&&fit(x)&&!vi.some(i=>i.sku===x.sku)).map(x=>({...o(x),group:c,sub:`${stockOf(x.sku)} in stock`})))]};
   const summary=()=>{const g=goods(),e=extras(),t=g+e;const v=D.vendor?VEN(D.vendor).name:'the vendor';
     const paidNow=D.pay==='full'?g:D.pay==='part'?Math.min(+D.paidAmt||0,g):0;
     $('#a_calc').innerHTML=`<span>Goods (to ${esc(v)}) <b>${rs(g)}</b></span>${e?`<span>${isImport()?'Freight, duties & clearing':'Transport'} <b>${rs(e)}</b></span>`:''}<span>Total landed <b>${rs(t)}</b></span><span>Added to ${esc(v)} ledger <b class="${g-paidNow>0?'neg':''}">${rs(g-paidNow)} owed</b></span>`;
@@ -832,13 +907,14 @@ function modalAddStock(opts={}){
     const imp=isImport();
     $('#modal').innerHTML=`<h3>Add inventory</h3><div class="note" style="margin:0">Pick the vendor, then the items you received. The goods cost goes straight to that vendor's ledger.</div>
     <form class="form" id="f" onsubmit="return false">
-      <label class="full">Vendor<span style="display:flex;gap:8px"><select id="a_ven" style="flex:1;min-width:0"><option value="">Choose vendor…</option>${goodsV().map(v=>`<option value="${v.id}" ${D.vendor===v.id?'selected':''}>${esc(v.name)} · ${esc(v.city)}</option>`).join('')}</select><button type="button" class="btn" id="a_newv">+ New</button></span>
-        ${D.vendor?`<span class="muted" style="font-weight:400">${esc(VEN(D.vendor).type)} · terms: ${esc(VEN(D.vendor).terms||'–')} · you owe them ${rs(Math.max(0,venBal(D.vendor)))}</span>`:''}</label>
+      <div class="fld full"><span class="fld-l">Vendor</span><span style="display:flex;gap:8px"><div id="a_ven" style="flex:1;min-width:0"></div><button type="button" class="btn" id="a_newv">+ New</button></span>
+        ${D.vendor?`<span class="hint">${esc(VEN(D.vendor).type)} · terms: ${esc(VEN(D.vendor).terms||'–')} · you owe them ${rs(Math.max(0,venBal(D.vendor)))}</span>`:''}</div>
       <label>Vendor invoice no.<input id="a_inv" value="${esc(D.invoice)}" placeholder="e.g. INV-4471"></label>
       <label>Date received<input id="a_date" type="date" value="${D.date}" max="${TODAY}"></label>
+      <div class="fld full"><span class="fld-l">Show items for car <span class="muted" style="font-weight:400">(optional)</span></span><div id="a_car"></div></div>
       <div class="full"><div style="font-size:13.5px;font-weight:600;color:var(--ink-2);margin-bottom:8px">Items received</div>
-        ${D.lines.map((l,i)=>`<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;display:grid;grid-template-columns:2fr 1fr 1fr ${SKU(l.sku)?.cat==='Tyres'?'90px':''} auto;gap:10px;align-items:end" class="a-line">
-          <label style="min-width:0">Item<select data-li="${i}" data-f="sku">${opt(l.sku)}</select></label>
+        ${D.lines.map((l,i)=>`<div style="border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;display:grid;grid-template-columns:1fr 1fr ${SKU(l.sku)?.cat==='Tyres'?'100px':''} auto;gap:10px;align-items:end" class="a-line">
+          <div class="fld" style="min-width:0"><span class="fld-l">Item</span><div data-combo-li="${i}"></div></div>
           <label>Qty<input type="number" min="1" step="1" data-li="${i}" data-f="qty" value="${l.qty}" inputmode="numeric"></label>
           <label>Unit price<input type="number" min="0" step="1" data-li="${i}" data-f="unit" value="${l.unit}" inputmode="decimal"></label>
           ${SKU(l.sku)?.cat==='Tyres'?`<label>DOT<input maxlength="4" data-li="${i}" data-f="dot" value="${esc(l.dot)}" placeholder="4426" inputmode="numeric"></label>`:''}
@@ -857,13 +933,16 @@ function modalAddStock(opts={}){
       <div class="calc" id="a_calc"></div>
     </form><div class="err" id="a_err" role="alert"></div>
     <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Add to stock</button></div>`;
-    $('#a_ven').onchange=e=>{D.vendor=e.target.value;D.imported=null;D.lines.forEach(l=>{if(l.sku&&!l.unit){const b=lastBase(l.sku);if(b)l.unit=b}});draw()};
+    combo($('#a_ven'),{options:goodsV().map(v=>({value:v.id,label:v.name,sub:`${v.city} · ${v.type}`,keys:venItems(v.id).map(i=>skuLabel(SKU(i.sku))).join(' ')})),value:D.vendor,placeholder:'Search vendor…',label:'Vendor',
+      onChange:v=>{D.vendor=v;D.imported=null;D.lines.forEach(l=>{if(l.sku&&!l.unit){const b=lastBase(l.sku);if(b)l.unit=b}});draw()}});
+    combo($('#a_car'),{options:carOptions('All cars'),value:D.car,placeholder:'All cars',label:'Show items for car',onChange:v=>{D.car=v;draw()}});
+    $$('#modal [data-combo-li]').forEach(h=>{const i=+h.dataset.comboLi;
+      combo(h,{options:itemOpts(),value:D.lines[i].sku,placeholder:'Search size, brand or car…',label:'Item',
+        onChange:v=>{const s=SKU(v);const b=lastBase(v);D.lines[i].sku=v;D.lines[i].unit=b??(s?Math.round(isImport()?s.cost/1.535:s.cost/1.015):'');if(!D.lines[i].qty)D.lines[i].qty=s?.cat==='Rims'?4:s?.cat==='Tyres'?100:20;draw()}})});
     $('#a_newv').onclick=()=>modalVendor(null,id=>{$('#ov').classList.add('open');if(id){D.vendor=id;D.imported=null}openModal('',()=>draw())});
     $('#a_inv').oninput=e=>D.invoice=e.target.value;$('#a_date').onchange=e=>D.date=e.target.value||TODAY;
     $$('#modal [data-li]').forEach(el=>{const i=+el.dataset.li,f=el.dataset.f;
-      el.oninput=el.onchange=e=>{D.lines[i][f]=e.target.value;
-        if(f==='sku'){const s=SKU(e.target.value);const b=lastBase(e.target.value);D.lines[i].unit=b??(s?Math.round(isImport()?s.cost/1.535:s.cost/1.015):'');if(!D.lines[i].qty)D.lines[i].qty=s?.cat==='Rims'?4:s?.cat==='Tyres'?100:20;draw();return}
-        summary()}});
+      el.oninput=el.onchange=e=>{D.lines[i][f]=e.target.value;summary()}});
     $$('#modal [data-rm]').forEach(b=>b.onclick=()=>{if(D.lines.length>1){D.lines.splice(+b.dataset.rm,1);draw()}});
     $('#a_add').onclick=()=>{D.lines.push({sku:'',qty:'',unit:'',dot:''});draw()};
     $('#a_imp').onchange=e=>{D.imported=e.target.checked;draw()};
@@ -893,7 +972,7 @@ function modalAddStock(opts={}){
       payments.push({id:`${id}·${k}`,ship:id,vendor:vid,date,comp:k+(D.invoice&&vid===D.vendor?` (inv ${D.invoice})`:''),amount:amt,paid:0,supplier:VEN(vid).name});
       if(paid>0)recordVendorPayment(vid,paid,date,vid===D.vendor?D.method:'Bank transfer','',`${id}·${k}`)});
     stockDraft=null;closeModal();S.ship=id;
-    toast(`Stock added. ${rs(g)} posted to ${v.name.replace(/\.$/,'')}'s ledger${D.pay==='full'?' and marked paid':''}.`);
+    toast(`Stock added. ${rs(g)} posted to the ledger of ${v.name.replace(/\.$/,'')}${D.pay==='full'?' and marked paid':''}.`);
     render();
   };
   $('#ov').classList.add('open');draw();
@@ -981,55 +1060,5 @@ document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]')
 let lastW=CW();addEventListener('resize',()=>{if(CW()!==lastW){lastW=CW();render()}});
 function route(){const h=location.hash.slice(1);S.view=VIEWS.some(v=>v[0]===h)?h:'dashboard';S.limit=40;closeDrawer();render();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
-/* ================= sign-in =================
-   Front-end only: this stops casual access, not a determined person, because the code runs in the browser.
-   Passwords are stored as SHA-256 hashes, never as plain text. Real accounts and hashing move to the server in the live build. */
-// Accounts come from js/config.js, which scripts/build-config.mjs writes from environment variables at deploy time.
-// If there is no config file (local preview), a demo account is used: admin / tyreman2026.
-const DEMO_USERS=[{username:'admin',name:'Owner (demo)',hash:'3bb5d4657dd3481e2cad3100c43e040300c30f30a4e8fa5bc72f4c66285bf5b9'}];
-const USERS=(window.ERP_CONFIG&&Array.isArray(window.ERP_CONFIG.users)&&window.ERP_CONFIG.users.length)?window.ERP_CONFIG.users:DEMO_USERS;
-function sha256hex(str){
-  if(window.crypto&&crypto.subtle&&window.isSecureContext)return crypto.subtle.digest('SHA-256',new TextEncoder().encode(str)).then(b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''));
-  // fallback for browsers without Web Crypto (e.g. some file:// cases)
-  const K=[],H=[];let n=2;const isP=x=>{for(let f=2;f*f<=x;f++)if(x%f===0)return false;return true};const frac=x=>((x-Math.floor(x))*4294967296)|0;
-  for(let i=0;i<64;n++)if(isP(n)){if(i<8)H[i]=frac(Math.pow(n,1/2));K[i++]=frac(Math.pow(n,1/3))}
-  const bytes=[...new TextEncoder().encode(str)],l=bytes.length*8;bytes.push(128);while(bytes.length%64!==56)bytes.push(0);for(let i=7;i>=0;i--)bytes.push(i>3?0:(l>>>(i*8))&255);
-  const r=(x,y)=>(x>>>y)|(x<<(32-y));
-  for(let o=0;o<bytes.length;o+=64){const w=[];for(let i=0;i<16;i++)w[i]=(bytes[o+i*4]<<24)|(bytes[o+i*4+1]<<16)|(bytes[o+i*4+2]<<8)|bytes[o+i*4+3];
-    for(let i=16;i<64;i++){const s0=r(w[i-15],7)^r(w[i-15],18)^(w[i-15]>>>3),s1=r(w[i-2],17)^r(w[i-2],19)^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)|0}
-    let[a,b,c,d,e,f,g,h]=H;
-    for(let i=0;i<64;i++){const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))|0;h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
-    [a,b,c,d,e,f,g,h].forEach((v,i)=>H[i]=(H[i]+v)|0)}
-  return Promise.resolve(H.map(v=>(v>>>0).toString(16).padStart(8,'0')).join(''));
-}
-const SESSION_KEY='tyreman-session';
-function getSession(){for(const st of[sessionStorage,localStorage]){try{const v=JSON.parse(st.getItem(SESSION_KEY)||'null');if(v&&v.username&&USERS.some(u=>u.username===v.username))return v}catch(_){}}return null}
-function startApp(sess){
-  document.body.classList.remove('locked');
-  $('#whoami').textContent=`Signed in as ${sess.name}`;
-  if(!window._started){window._started=true;route()}
-}
-function signOut(){
-  try{sessionStorage.removeItem(SESSION_KEY);localStorage.removeItem(SESSION_KEY)}catch(_){}
-  closeModal();closeDrawer();$('#sheet').classList.remove('open');
-  document.body.classList.add('locked');$('#lgPass').value='';$('#lgErr').textContent='';$('#lgUser').focus();
-}
-let failed=0,lockUntil=0;
-$('#lgShow').onclick=()=>{const i=$('#lgPass'),show=i.type==='password';i.type=show?'text':'password';$('#lgShow').textContent=show?'Hide':'Show';$('#lgShow').setAttribute('aria-pressed',show);$('#lgShow').setAttribute('aria-label',show?'Hide password':'Show password')};
-$('#loginForm').onsubmit=async e=>{
-  e.preventDefault();const err=$('#lgErr');
-  if(Date.now()<lockUntil){err.textContent=`Too many attempts. Try again in ${Math.ceil((lockUntil-Date.now())/1000)} seconds.`;return}
-  const u=$('#lgUser').value.trim().toLowerCase(),p=$('#lgPass').value;
-  if(!u||!p){err.textContent='Enter your username and password.';return}
-  $('#lgBtn').disabled=true;
-  const h=await sha256hex(p);const user=USERS.find(x=>x.username===u&&x.hash===h);
-  $('#lgBtn').disabled=false;
-  if(!user){failed++;if(failed>=5){lockUntil=Date.now()+30000;failed=0;err.textContent='Too many attempts. Wait 30 seconds and try again.'}else err.textContent='Username or password is wrong. Check and try again.';$('#lgPass').select();return}
-  failed=0;err.textContent='';
-  const sess={username:user.username,name:user.name,at:Date.now()};
-  try{($('#lgKeep').checked?localStorage:sessionStorage).setItem(SESSION_KEY,JSON.stringify(sess))}catch(_){}
-  startApp(sess);
-};
-$('#bSignOut').onclick=signOut;
 applyBrand();
-{const sess=getSession();if(sess)startApp(sess);else $('#lgUser').focus()}
+route();

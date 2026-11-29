@@ -212,28 +212,6 @@ tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0;paddin
 .empty{padding:28px;text-align:center;color:var(--ink-3)}
 .more{display:flex;justify-content:center;padding-top:16px}
 
-/* sign-in */
-body.locked .app,body.locked .bnav{display:none}
-.login{display:none;min-height:100%;align-items:center;justify-content:center;padding:24px 16px;background:radial-gradient(1200px 600px at 50% -10%,color-mix(in srgb,var(--accent) 22%,var(--bg)),var(--bg))}
-body.locked .login{display:flex}
-.login-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:14px;padding:28px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 50px #0000001a}
-.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:6px}
-.login-brand .brand-mark{width:56px;height:56px}
-.login-brand b{display:block;font-size:17px}
-.login-brand small{color:var(--ink-3);font-size:13px}
-.login h1{font-size:24px;font-weight:700;letter-spacing:-.02em}
-.login-sub{margin:-8px 0 4px;color:var(--ink-3);font-size:14.5px}
-.login label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--ink-2)}
-.login input{height:46px;font-size:16px;width:100%}
-.pw{position:relative;display:block}
-.pw input{padding-right:70px}
-.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--accent-text);font:600 14px var(--font);padding:8px;cursor:pointer}
-.login .login-check{flex-direction:row;align-items:center;gap:8px;font-weight:500}
-.login .login-check input{width:18px;height:18px}
-.login .err{margin:0;min-height:0}
-.login .btn{height:48px;font-size:16px;width:100%}
-.login .btn:disabled{opacity:.6;cursor:wait}
-.signout{margin-top:auto}
 /* quick actions */
 .quick{flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px}
 .quick-search{flex:1;min-width:260px;display:flex;align-items:center;gap:10px;background:var(--surface-2);border-radius:10px;padding:0 14px;border:1px solid transparent}
@@ -319,6 +297,28 @@ body.locked .login{display:flex}
   .drawer{width:100%;padding:18px 16px}
   .kv{grid-template-columns:110px 1fr}
 }
-@media (max-width:760px){.a-line{grid-template-columns:1fr 1fr!important}.a-line label:first-child{grid-column:1/-1}}
+@media (max-width:760px){.a-line{grid-template-columns:1fr 1fr!important}}
+.a-line>:first-child{grid-column:1/-1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
+
+/* searchable dropdown */
+[hidden]{display:none!important}
+.form .fld{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600;color:var(--ink-2);min-width:0}
+.hint{font-size:12.5px;font-weight:400;color:var(--ink-3)}
+.form label.check{flex-direction:row;align-items:center;gap:10px;font-weight:600;color:var(--ink);font-size:14.5px;cursor:pointer}
+.form label.check input{width:18px;height:18px}
+.sub-fields{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin-top:12px;padding:14px;border-radius:10px;background:var(--surface-2)}
+select:disabled{background:var(--surface-2);color:var(--ink-3);cursor:not-allowed}
+.combo{position:relative;display:block}
+.combo-in{width:100%;padding-right:34px}
+.combo-caret{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--ink-3);display:flex}
+.combo-list{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:300px;overflow:auto;margin:0;padding:6px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px #00000026;font-weight:400}
+.combo-grp{font-size:12px;font-weight:600;color:var(--ink-3);padding:8px 10px 4px;text-transform:uppercase;letter-spacing:.04em}
+.combo-opt{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border-radius:7px;cursor:pointer;font-size:14.5px;color:var(--ink);font-weight:500}
+.combo-opt small{font-size:12.5px;color:var(--ink-3);font-weight:400}
+.combo-opt.act,.combo-opt:hover{background:var(--surface-2)}
+.combo-opt.sel{background:var(--accent-soft)}
+.combo-opt.dis{opacity:.45;cursor:not-allowed}
+.combo-empty{padding:10px;color:var(--ink-3);font-size:14px}
+@media (max-width:760px){.sub-fields{grid-template-columns:1fr}.combo-list{max-height:240px}}
