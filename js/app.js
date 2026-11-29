@@ -15,7 +15,7 @@ const fds=s=>{const[,m,d]=s.split('-');return `${+d} ${MONTHS[+m-1]}`};
 const iso=d=>d.toISOString().slice(0,10);
 const addDays=(s,n)=>iso(new Date(new Date(s+'T00:00:00Z').getTime()+n*864e5));
 const daysBetween=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
-const TODAY='2026-11-29', START='2026-10-01';
+const TODAY=(()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)})(), START='2026-10-01';
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const R=mulberry(20261129);
 const pick=a=>a[Math.floor(R()*a.length)];
@@ -253,10 +253,32 @@ function order({date,channel,customer,phone,city,car,items,services=[],status,pa
    .forEach(([date,cat,desc,amount,method])=>expenses.push({id:nid('EX'),date,cat,desc,amount,method}));
 })();
 
+/* ================= saved data (kept in this browser) ================= */
+const cpay=[]; // money received from customers (+) and refunds (−)
+// the sample orders that are already paid get a matching payment record
+orders.forEach(o=>{if(o.paid>0){const lag=o.channel==='Dealer'?20:o.pay==='COD'?7:0;const d=addDays(o.date,lag);
+  cpay.push({id:`RC-${String(cpay.length+1).padStart(4,'0')}`,date:d>TODAY?TODAY:d,order:o.id,customer:o.customer,amount:o.paid,method:o.pay==='COD'?`COD via ${o.delivery?o.delivery.courier:'courier'}`:o.pay.startsWith('Dealer')?'Bank transfer':o.pay,note:''})}});
+const STORE_KEY='tyreman-data-v1';
+const DATA={savedAt:null,err:false};
+function snapshot(){return{v:1,savedAt:new Date().toISOString(),seq:{...seq},vpSeq,ships,lots,moves,orders,expenses,payments,vpay,claims,cpay,vendors:VENDORS}}
+const SAMPLE=JSON.stringify(snapshot());
+function applySnapshot(d){
+  const put=(a,b)=>a.splice(0,a.length,...(b||[]));
+  put(ships,d.ships);put(lots,d.lots);put(moves,d.moves);put(orders,d.orders);put(expenses,d.expenses);put(payments,d.payments);
+  put(vpay,d.vpay);put(claims,d.claims);put(cpay,d.cpay);put(VENDORS,d.vendors);
+  seq={...seq,...d.seq};vpSeq=d.vpSeq||1;DATA.savedAt=d.savedAt?new Date(d.savedAt):null;
+}
+function saveData(){try{localStorage.setItem(STORE_KEY,JSON.stringify(snapshot()));DATA.savedAt=new Date();DATA.err=false}catch(_){DATA.err=true}}
+function loadData(){try{const d=JSON.parse(localStorage.getItem(STORE_KEY)||'null');if(d&&d.v===1&&Array.isArray(d.orders)){applySnapshot(d);return true}}catch(_){}return false}
+loadData();
+const nextRc=()=>`RC-${String(cpay.reduce((m,c)=>Math.max(m,+String(c.id).slice(3)||0),0)+1).padStart(4,'0')}`;
+
+
 
 /* ================= state ================= */
 const S={view:'dashboard',period:'all',from:START,to:TODAY,cat:'All',ship:null,invTab:'Tyres',invQ:'',invBrand:'All',ordQ:'',ordCh:'All',ordPay:'All',delQ:'',delSt:'All',delCo:'All',ledQ:'',ledType:'All',custTab:'All',custQ:'',venQ:'',venType:'All',limit:40};
-const PERIODS={mtd:['This month','2026-11-01',TODAY],last:['Last month','2026-10-01','2026-10-31'],d30:['Last 30 days','2026-10-31',TODAY],all:['All (Oct–Nov)',START,TODAY],custom:['Custom dates',null,null]};
+const PERIODS=(()=>{const m1=TODAY.slice(0,8)+'01',pmEnd=addDays(m1,-1),pm1=pmEnd.slice(0,8)+'01';
+  return{mtd:['This month',m1,TODAY],last:['Last month',pm1,pmEnd],d30:['Last 30 days',addDays(TODAY,-29),TODAY],all:['All dates',START,TODAY],custom:['Custom dates',null,null]}})();
 const inR=d=>d>=S.from&&d<=S.to;
 const periodName=()=>S.period==='custom'?`${fds(S.from)} – ${fds(S.to)}`:PERIODS[S.period][0];
 const VIEWS=[
@@ -274,9 +296,9 @@ const BOTTOM=['dashboard','inventory','orders','financials'];
 function renderNav(){
   $('#nav').innerHTML=VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}" ${S.view===k?'aria-current="page"':''}>${svg(ic)}${l}</a>`).join('');
   $('#bnav').innerHTML=BOTTOM.map(k=>{const v=VIEWS.find(x=>x[0]===k);return `<a href="#${k}" class="${S.view===k?'on':''}">${svg(v[3])}${v[2]}</a>`}).join('')+`<button id="bMoreNav" class="${BOTTOM.includes(S.view)?'':'on'}">${svg('<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>')}More</button>`;
-  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+`<button class="row" id="bSignOut2">${svg('<path d="M8 4H4v12h4M13 6l4 4-4 4M17 10H8"/>')}Sign out</button>`;
+  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+`<button class="row" id="bData2">${svg('<ellipse cx="10" cy="5" rx="6" ry="2.5"/><path d="M4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5"/>')}Data &amp; backup</button><button class="row" id="bSignOut2">${svg('<path d="M8 4H4v12h4M13 6l4 4-4 4M17 10H8"/>')}Sign out</button>`;
   $('#bMoreNav').onclick=()=>$('#sheet').classList.add('open');
-  $('#bSignOut2').onclick=signOut;
+  $('#bSignOut2').onclick=signOut;$('#bData2').onclick=()=>{$('#sheet').classList.remove('open');modalData()};
 }
 function renderFilters(){
   const showCat=['dashboard','orders','financials','ledger'].includes(S.view);
@@ -315,21 +337,22 @@ const monthRange=k=>{const[y,m]=k.split('-').map(Number);const last=new Date(Dat
 const mLabel=k=>{const[y,m]=k.split('-');let l=MONTHS[+m-1];const[a,b]=monthRange(k);const last=new Date(Date.UTC(+y,+m,0)).getUTCDate();if(+a.slice(8)!==1||+b.slice(8)!==last)l+=` ${+a.slice(8)}–${+b.slice(8)}`;return l};
 function skuStock(s){const L=lots.filter(l=>l.sku===s.sku&&l.date<=TODAY&&lotLeft(l)>0);const qty=L.reduce((a,l)=>a+lotLeft(l),0);const val=L.reduce((a,l)=>a+lotLeft(l)*l.unit,0);const dots=L.filter(l=>l.dot).map(l=>l.dot);const oldest=dots.sort((a,b)=>dotDate(a)<dotDate(b)?-1:1)[0];return{qty,val,avg:qty?val/qty:s.cost,oldest,lots:L}}
 function invValue(){const by={};['Tyres','Rims','Oils & Parts'].forEach(k=>by[k]=0);SKUS.forEach(s=>by[s.cat]+=skuStock(s).val);return by}
-const orderCats=o=>Object.keys(o.returned?Object.fromEntries(o.lines.map(l=>[l.cat,1])):o.byCat);
+const orderCats=o=>[...new Set(o.lines.map(l=>l.cat))];
 function ledger(){
   const L=[];
   orders.forEach(o=>{if(o.revenue>0)L.push({date:o.date,ref:o.id,type:'Sale',cats:orderCats(o),party:o.customer,desc:`${o.channel}: ${o.lines.filter(l=>l.cat!=='Services').map(l=>(l.qty>1?l.qty+'× ':'')+l.desc).join(', ')}`,in:o.revenue,out:0,status:o.payStatus});
     if(o.delivery&&o.delivery.cost)L.push({date:o.date,ref:o.id,type:'Delivery',cats:orderCats(o),party:o.delivery.courier,desc:`${o.returned?'Courier both ways (returned)':'Courier charges'} to ${o.city}`,in:0,out:o.delivery.cost,status:'Paid'})});
   payments.filter(p=>p.date<=TODAY).forEach(p=>{const sh=ships.find(s=>s.id===p.ship);L.push({date:p.date,ref:p.ship,type:'Purchase',cats:[...new Set(sh.lines.map(id=>SKU(lots.find(l=>l.id===id).sku).cat))],party:p.supplier,desc:`${p.comp} – ${sh.label}`,in:0,out:p.amount,status:p.paid>=p.amount-1?'Paid':p.paid>0?'Partial':'Unpaid'})});
   expenses.forEach(e=>L.push({date:e.date,ref:e.id,type:'Expense',cats:[],party:e.cat,desc:e.desc,in:0,out:e.amount,status:'Paid'}));
+  cpay.forEach(p=>{const o=orders.find(x=>x.id===p.order);L.push({date:p.date,ref:p.order,type:p.amount<0?'Refund':'Payment',cats:o?orderCats(o):[],party:p.customer,desc:`${p.amount<0?'Refund':'Payment received'} · ${p.method}${p.note?' · '+p.note:''}`,in:p.amount>0?p.amount:0,out:p.amount<0?-p.amount:0,status:p.amount<0?'Refunded':'Received'})});
   claims.forEach(c=>L.push({date:c.date,ref:c.id,type:'Claim',cats:[c.cat],party:c.customer,desc:`${c.qty}× ${skuName(SKU(c.sku))} – ${c.reason}${c.supplierCredit?` (supplier credit ${rs(c.supplierCredit)})`:''}`,in:0,out:claimCost(c),status:'Written off'}));
   return L.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.ref<b.ref?1:-1));
 }
 
 /* ================= render helpers ================= */
 const catTag=c=>CATC[c]?`<span class="divtag"><i class="dot" style="background:${CATC[c]}"></i>${c}</span>`:`<span class="muted">${c}</span>`;
-const payPill=p=>({Paid:`<span class="pill good">${ICON.ok}Paid</span>`,Partial:`<span class="pill warn">${ICON.clock}Partial</span>`,Unpaid:`<span class="pill crit">${ICON.x}Unpaid</span>`,'With courier':`<span class="pill warn">${ICON.truck}With courier</span>`,'Not collected':`<span class="pill neutral">${ICON.clock}Not collected</span>`,Returned:`<span class="pill crit">${ICON.x}Returned</span>`,'Written off':'<span class="pill neutral">Written off</span>'})[p]||`<span class="pill neutral">${p}</span>`;
-const statusPill=s=>({Delivered:`<span class="pill good">${ICON.ok}Delivered</span>`,'In transit':`<span class="pill info">${ICON.truck}In transit</span>`,Packed:`<span class="pill neutral">${ICON.clock}Packed</span>`,Returned:`<span class="pill crit">${ICON.x}Returned</span>`,Completed:'<span class="pill neutral">Completed</span>'})[s]||s;
+const payPill=p=>({Paid:`<span class="pill good">${ICON.ok}Paid</span>`,Partial:`<span class="pill warn">${ICON.clock}Partial</span>`,Unpaid:`<span class="pill crit">${ICON.x}Unpaid</span>`,'With courier':`<span class="pill warn">${ICON.truck}With courier</span>`,'Not collected':`<span class="pill neutral">${ICON.clock}Not collected</span>`,Returned:`<span class="pill crit">${ICON.x}Returned</span>`,'Written off':'<span class="pill neutral">Written off</span>',Voided:`<span class="pill crit">${ICON.x}Voided</span>`,Refunded:'<span class="pill neutral">Refunded</span>',Received:`<span class="pill good">${ICON.ok}Received</span>`})[p]||`<span class="pill neutral">${p}</span>`;
+const statusPill=s=>({Delivered:`<span class="pill good">${ICON.ok}Delivered</span>`,'In transit':`<span class="pill info">${ICON.truck}In transit</span>`,Packed:`<span class="pill neutral">${ICON.clock}Packed</span>`,Returned:`<span class="pill crit">${ICON.x}Returned</span>`,Completed:'<span class="pill neutral">Completed</span>',Voided:`<span class="pill crit">${ICON.x}Voided</span>`})[s]||s;
 const stockPill=(q,s)=>q===0?`<span class="pill crit">${ICON.x}Out of stock</span>`:q<s.reorder?`<span class="pill warn">${ICON.warn}Reorder</span>`:`<span class="pill good">${ICON.ok}OK</span>`;
 const agePill=dot=>{if(!dot)return '–';const m=dotAgeM(dot);return m>24?`<span class="pill crit">${dot} · ${Math.floor(m/12)}y+</span>`:m>12?`<span class="pill warn">${dot} · ${Math.round(m)}m</span>`:`<span class="pill good">${dot} · ${Math.max(1,Math.round(m))}m</span>`};
 const kpi=(l,v,m,cls='')=>`<div class="card kpi ${cls}"><span class="lbl">${l}</span><span class="val">${v}</span><span class="meta">${m}</span></div>`;
@@ -380,7 +403,11 @@ const ordersIn=()=>orders.filter(o=>inR(o.date)&&(S.cat==='All'||orderCats(o).in
 /* ================= views ================= */
 function vDashboard(){
   const {D,T}=fin();const X=selCat(D,T);
+  const PV=fin(...prevRange(S.from,S.to)),PX=selCat(PV.D,PV.T);
   const O=ordersIn().filter(o=>o.revenue>0);
+  const todayO=orders.filter(o=>o.date===TODAY&&o.revenue>0),tColl=cpay.filter(p=>p.date===TODAY).reduce((s,p)=>s+p.amount,0);
+  const toSend=orders.filter(o=>o.delivery&&o.status==='Packed').length;
+  const toCollect=orders.filter(o=>!o.voided&&o.status!=='Returned'&&!(o.pay==='COD'&&o.status!=='Delivered')).reduce((s,o)=>s+dueOf(o),0);
   const tyresSold=O.reduce((s,o)=>s+o.lines.filter(l=>l.cat==='Tyres').reduce((a,l)=>a+l.qty,0),0);
   const codCourier=orders.filter(o=>o.payStatus==='With courier').reduce((s,o)=>s+o.revenue,0);
   const months=monthsIn(S.from,S.to);
@@ -399,9 +426,16 @@ function vDashboard(){
     <form id="qf" class="quick-search" role="search" onsubmit="return false"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5L18 18" stroke-linecap="round"/></svg><input type="search" id="qs" placeholder="Find a tyre or rim: size, brand or car (e.g. 195/65 or Corolla)" aria-label="Find stock"></form>
     <div class="quick-btns"><button class="btn pri" id="bSale">+ New sale</button><button class="btn" id="bAddStock">+ Add inventory</button><button class="btn" id="bExp">+ Expense</button></div>
   </div>
+  <div class="card today" aria-label="Today">
+    <div class="today-h"><b>Today</b><span>${fd(TODAY)}</span></div>
+    <a class="t-stat" href="#orders" data-today="sales"><span>Sales</span><b>${rs(todayO.reduce((s,o)=>s+o.revenue,0))}</b><small>${todayO.length} order${todayO.length===1?'':'s'}</small></a>
+    <a class="t-stat" href="#ledger" data-today="money"><span>Money collected</span><b>${rs(tColl)}</b><small>cash, bank and COD</small></a>
+    <a class="t-stat" href="#deliveries" data-today="send"><span>Orders to send</span><b class="${toSend?'warn-t':''}">${toSend}</b><small>packed, not dispatched</small></a>
+    <a class="t-stat" href="#customers" data-today="owed"><span>To collect</span><b>${rs(toCollect)}</b><small>customers, dealers and couriers</small></a>
+  </div>
   <div class="grid g-4">
-    ${kpi('Sales',rs(X.rev),`${T.n} orders · ${periodName()}`,'hl')}
-    ${kpi('Net profit',`<span class="${X.net<0?'neg':''}">${rs(X.net)}</span>`,`${pf(pct(X.net,X.rev))} of sales, after all costs`)}
+    ${kpi('Sales',rs(X.rev),delta(X.rev,PX.rev)||`${T.n} orders · ${periodName()}`,'hl')}
+    ${kpi('Net profit',`<span class="${X.net<0?'neg':''}">${rs(X.net)}</span>`,delta(X.net,PX.net)||`${pf(pct(X.net,X.rev))} of sales, after all costs`)}
     ${kpi('Tyres sold',nf.format(tyresSold),`${nf.format(Math.round(tyresSold/Math.max(1,daysBetween(S.from,S.to)+1)))} a day on average`)}
     ${kpi('COD with couriers',rs(codCourier),'delivered, not yet paid to you','alert')}
   </div>
@@ -422,8 +456,8 @@ function vDashboard(){
   </div>
   <div class="grid g-2e">
     <div class="card">${cardH('Low stock',`${SKUS.filter(s=>stockOf(s.sku)<s.reorder).length} items to reorder`)}
-      <div class="tbl-wrap"><table class="rt"><thead><tr><th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th></tr></thead><tbody>
-      ${low.map(({s,q})=>`<tr class="click" tabindex="0" data-sku="${s.sku}">${td('Item',`${esc(skuName(s))}<span class="sub-line">${s.cat}${s.cat==='Tyres'?' · '+esc(s.name):''}</span>`,'t')}${td('In stock',`<b class="${q<s.reorder/2?'neg':''}">${q}</b>`,'n')}${td('Reorder at',s.reorder,'n')}</tr>`).join('')||`<tr><td class="empty">Nothing below reorder level.</td></tr>`}
+      <div class="tbl-wrap"><table class="rt"><thead><tr><th>Item</th><th class="n">In stock</th><th class="n">Reorder at</th><th></th></tr></thead><tbody>
+      ${low.map(({s,q})=>`<tr class="click" tabindex="0" data-sku="${s.sku}">${td('Item',`${esc(skuName(s))}<span class="sub-line">${s.cat}${s.cat==='Tyres'?' · '+esc(s.name):''}</span>`,'t')}${td('In stock',`<b class="${q<s.reorder/2?'neg':''}">${q}</b>`,'n')}${td('Reorder at',s.reorder,'n')}${td('',`<button class="btn sm" data-reorder="${s.sku}">Reorder</button>`,'n act-cell')}</tr>`).join('')||emptyRow(4,'Nothing below its reorder level.')}
       </tbody></table></div></div>
     <div class="card">${cardH('Tyre stock by age','by DOT date code')}${hbars(ageB,unitsFmt)}
       <p class="note">Tyres over 2 years old are hard to sell at full price. Push them through dealers or offers first.</p></div>
@@ -498,7 +532,7 @@ function vInventory(){
   const old=lots.filter(l=>l.dot&&l.date<=TODAY&&lotLeft(l)>0&&dotAgeM(l.dot)>24).reduce((a,l)=>a+lotLeft(l),0);
   const tyre=S.invTab==='Tyres',rim=S.invTab==='Rims';
   const body=`<table class="rt"><thead><tr><th>${tyre?'Tyre':rim?'Rim (set of 4)':'Item'}</th><th>${tyre?'Size':rim?'Size · PCD · offset':'Pack'}</th>${tyre||rim?'<th>Fits</th>':''}<th class="n">In stock</th>${tyre?'<th>Oldest DOT</th>':''}<th class="n">Landed cost</th><th class="n">Price</th><th class="n">Stock value</th><th>Status</th></tr></thead><tbody>
-    ${list.map(x=>`<tr class="click" tabindex="0" data-sku="${x.s.sku}">${td('Item',`${esc(x.s.brand)} ${esc(x.s.name)}${tyre?`<span class="sub-line">${esc(x.s.spec)}</span>`:''}`,'t')}${td(tyre?'Size':rim?'Size':'Pack',esc(x.s.size))}${tyre||rim?td('Fits',x.s.fits.slice(0,3).map(f=>`<span class="tag">${esc(f.replace(/^(Toyota|Honda|Suzuki|Daihatsu|Kia|Hyundai|Haval|Changan|Mercedes-Benz|BMW) /,''))}</span>`).join('')+(x.s.fits.length>3?`<span class="tag">+${x.s.fits.length-3}</span>`:'')):''}${td('In stock',`<b>${x.qty}</b>`,'n')}${tyre?td('Oldest DOT',agePill(x.oldest)):''}${td('Landed cost',rs(x.avg),'n')}${td('Price',rs(x.s.price),'n')}${td('Stock value',rs(x.val),'n')}${td('Status',stockPill(x.qty,x.s))}</tr>`).join('')||'<tr><td colspan="9" class="empty">No items match. Try a size like 265/65 or a car like Fortuner.</td></tr>'}
+    ${list.map(x=>`<tr class="click" tabindex="0" data-sku="${x.s.sku}">${td('Item',`${esc(x.s.brand)} ${esc(x.s.name)}${tyre?`<span class="sub-line">${esc(x.s.spec)}</span>`:''}`,'t')}${td(tyre?'Size':rim?'Size':'Pack',esc(x.s.size))}${tyre||rim?td('Fits',x.s.fits.slice(0,3).map(f=>`<span class="tag">${esc(f.replace(/^(Toyota|Honda|Suzuki|Daihatsu|Kia|Hyundai|Haval|Changan|Mercedes-Benz|BMW) /,''))}</span>`).join('')+(x.s.fits.length>3?`<span class="tag">+${x.s.fits.length-3}</span>`:'')):''}${td('In stock',`<b>${x.qty}</b>`,'n')}${tyre?td('Oldest DOT',agePill(x.oldest)):''}${td('Landed cost',rs(x.avg),'n')}${td('Price',rs(x.s.price),'n')}${td('Stock value',rs(x.val),'n')}${td('Status',x.qty<x.s.reorder?`${stockPill(x.qty,x.s)} <button class="btn sm" data-reorder="${x.s.sku}">Reorder</button>`:stockPill(x.qty,x.s))}</tr>`).join('')||emptyRow(9,'No items match. Try a size like 265/65 or a car like Fortuner.','<button class="btn sm" data-clear="inventory">Clear search</button>')}
     </tbody><tfoot><tr>${td('','Total','t')}${td('','','hide-m')}${tyre||rim?td('','','hide-m'):''}${td('In stock',nf.format(list.reduce((a,x)=>a+x.qty,0)),'n')}${tyre?td('','','hide-m'):''}${td('','','hide-m')}${td('','','hide-m')}${td('Stock value',rs(list.reduce((a,x)=>a+x.val,0)),'n')}${td('','','hide-m')}</tr></tfoot></table>`;
   return `<div class="grid g-4">
     ${kpi('Total stock value',rs(Object.values(inv).reduce((a,b)=>a+b,0)),'at landed cost','hl')}
@@ -509,7 +543,7 @@ function vInventory(){
   <div class="card"><div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${S.invTab===k}" class="${S.invTab===k?'on':''}" data-inv="${k}">${l}</button>`).join('')}</div>
     <div class="toolbar"><input type="search" id="iq" placeholder="${tyre?'Search size, brand or car (e.g. 265/65 or Fortuner)':rim?'Search size, PCD or car':'Search item or brand'}" value="${esc(S.invQ)}" aria-label="Search stock">
       <select id="ib" aria-label="Brand"><option value="All">All brands</option>${brands.map(b=>`<option ${S.invBrand===b?'selected':''}>${b}</option>`).join('')}</select>
-      <div class="r"><button class="btn pri" id="bAddStock">+ Add inventory</button></div></div>
+      <div class="r"><button class="btn" id="bDlInv">Download Excel</button><button class="btn pri" id="bAddStock">+ Add inventory</button></div></div>
     <div class="tbl-wrap">${body}</div></div>`;
 }
 
@@ -519,15 +553,15 @@ function filteredOrders(){
 }
 function vOrders(){
   const O=filteredOrders();
-  const tot=O.reduce((s,o)=>s+o.revenue,0),paid=O.reduce((s,o)=>s+o.paid,0),gp=O.reduce((s,o)=>s+o.revenue-o.cogs,0);
+  const tot=O.reduce((s,o)=>s+o.revenue,0),paid=O.reduce((s,o)=>s+Math.min(o.paid,o.revenue),0),gp=O.reduce((s,o)=>s+o.revenue-o.cogs,0);
   return `<div class="card">
   <div class="toolbar"><input type="search" id="oq" placeholder="Search customer, car, city or tyre size" value="${esc(S.ordQ)}" aria-label="Search orders">
     <select id="oc" aria-label="Channel"><option value="All">All channels</option>${CHANNELS.map(c=>`<option ${S.ordCh===c?'selected':''}>${c}</option>`).join('')}</select>
-    <select id="op" aria-label="Payment"><option value="All">All payments</option>${['Paid','Partial','Unpaid','With courier','Not collected','Returned'].map(c=>`<option ${S.ordPay===c?'selected':''}>${c}</option>`).join('')}</select>
-    <div class="r"><button class="btn pri" id="bSale">+ New sale</button></div></div>
+    <select id="op" aria-label="Payment"><option value="All">All payments</option>${['Paid','Partial','Unpaid','With courier','Not collected','Returned','Voided'].map(c=>`<option ${S.ordPay===c?'selected':''}>${c}</option>`).join('')}</select>
+    <div class="r"><button class="btn" id="bDlOrd">Download Excel</button><button class="btn pri" id="bSale">+ New sale</button></div></div>
   <div class="summary"><span>Orders <b>${O.length}</b></span><span>Billed <b>${rs(tot)}</b></span><span>Received <b>${rs(paid)}</b></span><span>Still owed <b class="${tot-paid>0?'neg':''}">${rs(tot-paid)}</b></span><span>Gross profit <b>${rs(gp)}</b></span></div>
   <div class="tbl-wrap"><table class="rt"><thead><tr><th>Customer</th><th>City</th><th>Car</th><th>Items</th><th class="n">Amount</th><th>Payment</th></tr></thead><tbody>
-  ${O.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${o.channel} · ${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Car',esc(o.car))}${td('Items',`<div class="clip">${esc(o.lines.filter(l=>l.cat!=='Services').map(l=>(l.qty>1?l.qty+'× ':'')+l.desc).join(', '))}</div>`)}${td('Amount',`<b>${rs(o.revenue||o.returned?.revenue||0)}</b>`,'n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No orders match these filters.</td></tr>'}
+  ${O.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${o.channel} · ${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Car',esc(o.car))}${td('Items',`<div class="clip">${esc(o.lines.filter(l=>l.cat!=='Services').map(l=>(l.qty>1?l.qty+'× ':'')+l.desc).join(', '))}</div>`)}${td('Amount',o.voided?`<s class="muted">${rs(o.voided.revenue)}</s>`:`<b>${rs(o.revenue||o.returned?.revenue||0)}</b>`,'n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||emptyRow(7,'No orders match these filters.','<button class="btn sm" data-clear="orders">Clear filters</button><button class="btn sm pri" data-newsale>+ New sale</button>')}
   </tbody></table></div>${O.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${O.length-S.limit} left)</button></div>`:''}</div>`;
 }
 
@@ -544,7 +578,7 @@ function vDeliveries(){
   return `<div class="grid g-4">
     ${kpi('Online orders',online.length,`${pf(pct(delivered,online.length))} delivered`,'hl')}
     ${kpi('Returned',returned,`${pf(pct(returned,online.length))} of online orders`,returned?'alert':'')}
-    ${kpi('COD with couriers',rs(withC.reduce((s,o)=>s+o.revenue,0)),`${withC.length} orders delivered, payment pending`)}
+    ${kpi('COD with couriers',rs(withC.reduce((s,o)=>s+o.revenue,0)),`${withC.length} order${withC.length===1?'':'s'} delivered, payment pending`)}
     ${kpi('Delivery costs',rs(cost),`${pf(pct(cost,base.reduce((s,o)=>s+o.revenue,0)))} of delivered sales`)}
   </div>
   <div class="grid">
@@ -552,13 +586,14 @@ function vDeliveries(){
       <select id="ds" aria-label="Status"><option value="All">All statuses</option>${['Packed','In transit','Delivered','Returned'].map(s=>`<option ${S.delSt===s?'selected':''}>${s}</option>`).join('')}</select>
       <select id="dc" aria-label="Courier"><option value="All">All couriers</option>${couriers.map(c=>`<option ${S.delCo===c?'selected':''}>${c}</option>`).join('')}</select></div>
       <div class="tbl-wrap"><table class="rt"><thead><tr><th>Customer</th><th>City</th><th>Courier</th><th>Status</th><th class="n">COD</th><th>Payment</th></tr></thead><tbody>
-      ${D.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Courier',`${esc(o.delivery.courier)}`)}${td('Status',statusPill(o.status))}${td('COD',o.pay==='COD'?rs(o.returned?o.returned.revenue:o.revenue):'<span class="muted">Prepaid</span>','n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No deliveries match.</td></tr>'}
+      ${D.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Courier',`${esc(o.delivery.courier)}`)}${td('Status',statusPill(o.status))}${td('COD',o.pay==='COD'?rs(o.returned?o.returned.revenue:o.revenue):'<span class="muted">Prepaid</span>','n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||emptyRow(7,'No deliveries match.','<button class="btn sm" data-clear="deliveries">Clear filters</button>')}
       </tbody></table></div>${D.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${D.length-S.limit} left)</button></div>`:''}</div>
-    <div class="card">${cardH('COD each courier owes you','as of today')}${hbars(Object.entries(byCo).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({l:k,v,s:`${withC.filter(o=>o.delivery.courier===k).length} orders`})))}
+    <div class="card">${cardH('COD each courier owes you','as of today')}
+      <div class="list">${Object.entries(byCo).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="list-row"><span><b>${esc(k)}</b><span class="sub-line">${(n=>`${n} delivered order${n===1?'':'s'}`)(withC.filter(o=>o.delivery.courier===k).length)}</span></span><span class="row-r"><b>${rs(v)}</b><button class="btn sm pri" data-codco="${esc(k)}">Mark received</button></span></div>`).join('')||'<div class="empty">No COD waiting with couriers.</div>'}</div>
       <div class="list" style="margin-top:14px">
-        <div class="list-row"><span>Still on the road (COD)<span class="sub-line">${notC.length} orders not delivered yet</span></span><b>${rs(notC.reduce((s,o)=>s+o.revenue,0))}</b></div>
+        <div class="list-row"><span>Still on the road (COD)<span class="sub-line">${notC.length} order${notC.length===1?'':'s'} not delivered yet</span></span><b>${rs(notC.reduce((s,o)=>s+o.revenue,0))}</b></div>
       </div>
-      <p class="note">Couriers usually pay COD within a week of delivery. Anything older than 8 days is marked paid here; in the live system you'd match each courier payment slip.</p></div>
+      <p class="note">When a courier sends you money, press <b>Mark received</b> and untick any order not in that payment. To update a single parcel, open it from the list.</p></div>
   </div>`;
 }
 
@@ -568,20 +603,20 @@ function filteredLedger(){
 }
 function vLedger(){
   const L=filteredLedger();
-  const sIn=L.reduce((s,l)=>s+l.in,0),sOut=L.filter(l=>l.type!=='Claim').reduce((s,l)=>s+l.out,0),sC=L.filter(l=>l.type==='Claim').reduce((s,l)=>s+l.out,0);
-  const tp={Sale:'good',Purchase:'info',Expense:'neutral',Delivery:'neutral',Claim:'crit'};
+  const sSales=L.filter(l=>l.type==='Sale').reduce((s,l)=>s+l.in,0),sRecv=L.filter(l=>l.type==='Payment').reduce((s,l)=>s+l.in,0),sOut=L.filter(l=>!['Claim','Sale','Payment'].includes(l.type)).reduce((s,l)=>s+l.out,0),sC=L.filter(l=>l.type==='Claim').reduce((s,l)=>s+l.out,0);
+  const tp={Sale:'good',Payment:'good',Refund:'crit',Purchase:'info',Expense:'neutral',Delivery:'neutral',Claim:'crit'};
   return `<div class="card">
   <div class="toolbar"><input type="search" id="lq" placeholder="Search name, reference or detail" value="${esc(S.ledQ)}" aria-label="Search transactions">
-    <select id="lt" aria-label="Type"><option value="All">All types</option>${['Sale','Purchase','Delivery','Expense','Claim'].map(x=>`<option ${S.ledType===x?'selected':''}>${x}</option>`).join('')}</select>
-    <div class="r"><button class="btn" id="bCsv">Copy for Excel</button><button class="btn pri" id="bExp">+ Expense</button></div></div>
-  <div class="summary"><span>Entries <b>${L.length}</b></span><span>Money in <b>${rs(sIn)}</b></span><span>Money out <b>${rs(sOut)}</b></span><span>Claims written off <b class="neg">${rs(sC)}</b></span></div>
+    <select id="lt" aria-label="Type"><option value="All">All types</option>${['Sale','Payment','Refund','Purchase','Delivery','Expense','Claim'].map(x=>`<option ${S.ledType===x?'selected':''}>${x}</option>`).join('')}</select>
+    <div class="r"><button class="btn" id="bCsv">Download Excel</button><button class="btn pri" id="bExp">+ Expense</button></div></div>
+  <div class="summary"><span>Entries <b>${L.length}</b></span><span>Sales billed <b>${rs(sSales)}</b></span><span>Payments received <b>${rs(sRecv)}</b></span><span>Money out <b>${rs(sOut)}</b></span><span>Losses written off <b class="neg">${rs(sC)}</b></span></div>
   <div class="tbl-wrap"><table class="rt"><thead><tr><th>Name</th><th>Type</th><th>Details</th><th class="n">Money in</th><th class="n">Money out</th><th>Status</th></tr></thead><tbody>
-  ${L.slice(0,S.limit).map(l=>`<tr ${l.type==='Sale'?`class="click" tabindex="0" data-order="${l.ref}"`:''}>${td('Entry',`${esc(l.party)}<span class="sub-line">${fds(l.date)}</span>`,'t')}${td('Type',`<span class="pill ${tp[l.type]}">${l.type}</span>`)}${td('Details',`<div class="clip" title="${esc(l.desc)}">${esc(l.desc)}</div>`)}${td('Money in',l.in?rs(l.in):'','n')}${td('Money out',l.out?rs(l.out):'','n '+(l.type==='Claim'?'neg':''))}${td('Status',payPill(l.status))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No transactions match.</td></tr>'}
+  ${L.slice(0,S.limit).map(l=>`<tr ${['Sale','Payment','Refund'].includes(l.type)?`class="click" tabindex="0" data-order="${l.ref}"`:l.type==='Expense'?`class="click" tabindex="0" data-exp="${l.ref}"`:''}>${td('Entry',`${esc(l.party)}<span class="sub-line">${fds(l.date)}</span>`,'t')}${td('Type',`<span class="pill ${tp[l.type]}">${l.type}</span>`)}${td('Details',`<div class="clip" title="${esc(l.desc)}">${esc(l.desc)}</div>`)}${td('Money in',l.in?rs(l.in):'','n')}${td('Money out',l.out?rs(l.out):'','n '+(l.type==='Claim'?'neg':''))}${td('Status',payPill(l.status))}</tr>`).join('')||emptyRow(7,'No transactions match.','<button class="btn sm" data-clear="ledger">Clear filters</button>')}
   </tbody></table></div>${L.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${L.length-S.limit} left)</button></div>`:''}</div>`;
 }
 
 function vFinancials(){
-  const {D,T}=fin();
+  const {D,T}=fin();const PT=fin(...prevRange(S.from,S.to)).T;
   const months=monthsIn(S.from,S.to);
   const mrows=months.map(k=>{const[a,b]=monthRange(k);return{k,label:mLabel(k),...fin(a,b).T}});
   const cols=S.cat==='All'?CATS:[S.cat],tot=S.cat==='All';
@@ -593,18 +628,18 @@ function vFinancials(){
   const supp=VENDORS.reduce((s,v)=>s+Math.max(0,venBal(v.id)),0);
   return `
   <div class="grid g-4">
-    ${kpi('Sales',rs(T.rev),`${T.n} orders`,'hl')}
-    ${kpi('Gross profit',rs(T.gp),`${pf(pct(T.gp,T.rev))} margin on landed cost`)}
+    ${kpi('Sales',rs(T.rev),delta(T.rev,PT.rev)||`${T.n} orders`,'hl')}
+    ${kpi('Gross profit',rs(T.gp),delta(T.gp,PT.gp)||`${pf(pct(T.gp,T.rev))} margin on landed cost`)}
     ${kpi('Delivery & claims',rs(T.deliv+T.claims),`${pf(pct(T.deliv+T.claims,T.rev))} of sales`,'alert')}
-    ${kpi('Net profit',`<span class="${T.net<0?'neg':''}">${rs(T.net)}</span>`,`${pf(pct(T.net,T.rev))} of sales`)}
+    ${kpi('Net profit',`<span class="${T.net<0?'neg':''}">${rs(T.net)}</span>`,delta(T.net,PT.net)||`${pf(pct(T.net,T.rev))} of sales`)}
   </div>
-  <div class="card">${cardH('Profit and loss',`${fd(S.from)} – ${fd(S.to)}`)}
+  <div class="card">${cardH('Profit and loss',`${fd(S.from)} – ${fd(S.to)}`,'<button class="btn sm" id="bDlPL">Download Excel</button><button class="btn sm" id="bPrint">Print</button>')}
   <div class="tbl-wrap"><table class="pl rt"><thead><tr><th></th>${cols.map(c=>`<th class="n">${catTag(c)}</th>`).join('')}${tot?'<th class="n">Total</th>':''}</tr></thead><tbody>
     ${row('h','Sales',(x,c)=>cell(c,x.rev),x=>cell('Total',x.rev))}
     ${row('i','Cost of goods (landed)',(x,c)=>cell(c,-x.cogs),x=>cell('Total',-x.cogs))}
     ${row('h','Gross profit',(x,c)=>cell(c,x.gp),x=>cell('Total',x.gp))}
     ${row('i','Delivery & courier',(x,c)=>cell(c,-x.deliv),x=>cell('Total',-x.deliv))}
-    ${row('i','Claims & damages',(x,c)=>cell(c,-x.claims),x=>cell('Total',-x.claims))}
+    ${row('i','Claims, damage & stock losses',(x,c)=>cell(c,-x.claims),x=>cell('Total',-x.claims))}
     ${row('i','Running costs (rent, bills, ads)',(x,c)=>cell(c,-x.opex),x=>cell('Total',-x.opex))}
     ${row('tot','Net profit',(x,c)=>cell(c,x.net),x=>cell('Total',x.net))}
     ${row('i','Net margin',(x,c)=>td(c,pf(pct(x.net,x.rev)),'n'),x=>td('Total',pf(pct(x.net,x.rev)),'n'))}
@@ -633,7 +668,7 @@ function vFinancials(){
 
 function vCustomers(){
   const m={};
-  orders.filter(o=>inR(o.date)).forEach(o=>{const c=m[o.customer]=m[o.customer]||{name:o.customer,phone:o.phone,city:o.city,dealer:o.dealer,cars:new Set(),n:0,spend:0,due:0,last:''};if(o.car!=='—')c.cars.add(o.car);c.n++;c.spend+=o.revenue;c.due+=Math.max(0,o.revenue-o.paid);if(o.date>c.last)c.last=o.date});
+  orders.filter(o=>inR(o.date)&&o.customer!=='Walk-in customer').forEach(o=>{const c=m[o.customer]=m[o.customer]||{name:o.customer,phone:o.phone,city:o.city,dealer:o.dealer,cars:new Set(),n:0,spend:0,due:0,last:''};if(o.car!=='—')c.cars.add(o.car);c.n++;c.spend+=o.revenue;c.due+=(o.pay==='COD'&&o.status!=='Delivered')?0:dueOf(o);if(o.date>c.last){c.last=o.date;if(hasPhone(o.phone))c.phone=o.phone}});
   const q=S.custQ.toLowerCase();
   const C=Object.values(m).filter(c=>(S.custTab==='All'||(S.custTab==='Dealers')===c.dealer)&&(!q||[c.name,c.phone,c.city,...c.cars].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.spend-a.spend);
   return `<div class="card">
@@ -641,45 +676,17 @@ function vCustomers(){
   <div class="toolbar"><input type="search" id="cq" placeholder="Search name, phone, city or car" value="${esc(S.custQ)}" aria-label="Search customers"></div>
   <div class="summary"><span>Customers <b>${C.length}</b></span><span>Returning <b>${C.filter(c=>c.n>1).length}</b></span><span>Total spend <b>${rs(C.reduce((s,c)=>s+c.spend,0))}</b></span><span>Owed to you <b class="neg">${rs(C.reduce((s,c)=>s+c.due,0))}</b></span></div>
   <div class="tbl-wrap"><table class="rt"><thead><tr><th>Customer</th><th>City</th><th>Car</th><th class="n">Orders</th><th class="n">Total spend</th><th class="n">Owes</th><th>Last order</th></tr></thead><tbody>
-  ${C.slice(0,S.limit).map(c=>{const cars=[...c.cars];return `<tr class="click" tabindex="0" data-cust="${esc(c.name)}">${td('',`<b>${esc(c.name)}</b>${c.dealer?' <span class="pill info">Dealer</span>':''}<span class="sub-line">${c.phone}</span>`,'t')}${td('City',esc(c.city))}${td('Car',cars.length?esc(cars[0])+(cars.length>1?` +${cars.length-1}`:''):'–')}${td('Orders',c.n,'n')}${td('Total spend',rs(c.spend),'n')}${td('Owes',c.due>0?rs(c.due):'–','n '+(c.due>0?'neg':''))}${td('Last order',fd(c.last))}</tr>`}).join('')||'<tr><td colspan="7" class="empty">No customers match.</td></tr>'}
+  ${C.slice(0,S.limit).map(c=>{const cars=[...c.cars];return `<tr class="click" tabindex="0" data-cust="${esc(c.name)}">${td('',`<b>${esc(c.name)}</b>${c.dealer?' <span class="pill info">Dealer</span>':''}<span class="sub-line">${c.phone}</span>`,'t')}${td('City',esc(c.city))}${td('Car',cars.length?esc(cars[0])+(cars.length>1?` +${cars.length-1}`:''):'–')}${td('Orders',c.n,'n')}${td('Total spend',rs(c.spend),'n')}${td('Owes',c.due>0?rs(c.due):'–','n '+(c.due>0?'neg':''))}${td('Last order',fd(c.last))}</tr>`}).join('')||emptyRow(7,'No customers match.','<button class="btn sm" data-clear="customers">Clear search</button>')}
   </tbody></table></div>${C.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${C.length-S.limit} left)</button></div>`:''}</div>`;
 }
 
 /* ================= drawers ================= */
-function openOrder(id){
-  const o=orders.find(x=>x.id===id);if(!o)return;
-  const lines=o.lines;const rev=o.returned?o.returned.revenue:o.revenue,cogs=o.returned?o.returned.cogs:o.cogs;
-  const cl=claims.filter(c=>c.order===o.id);
-  $('#drawer').innerHTML=`<div style="display:flex;align-items:center;gap:10px"><h3 style="font-size:20px">${o.id}</h3><span class="pill neutral">${o.channel}</span><button class="btn sm" style="margin-left:auto" id="dClose">Close</button></div>
-  <dl class="kv"><dt>Date</dt><dd>${fd(o.date)}</dd><dt>Customer</dt><dd>${esc(o.customer)} <span class="muted">${o.phone}</span></dd><dt>City</dt><dd>${esc(o.city)}</dd>${o.car!=='—'?`<dt>Car</dt><dd>${esc(o.car)}</dd>`:''}<dt>Handled by</dt><dd>${esc(o.staff)}</dd>
-  ${o.delivery?`<dt>Delivery</dt><dd>${esc(o.delivery.courier)} ${o.delivery.cn!=='—'?`· ${o.delivery.cn}`:''}<br>${statusPill(o.status)}</dd>`:''}<dt>Payment</dt><dd>${esc(o.pay)}<br>${payPill(o.payStatus)} ${o.paid?rs(o.paid)+' received':''}</dd></dl>
-  <table class="rt"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Total</th></tr></thead><tbody>${lines.map(l=>`<tr>${td('',esc(l.desc)+(l.sku?`<span class="sub-line">SKU ${l.sku}</span>`:''),'t')}${td('Qty',l.qty,'n')}${td('Price',rs(l.price),'n')}${td('Total',rs(l.qty*l.price),'n')}</tr>`).join('')}</tbody><tfoot><tr>${td('','Order total','t')}${td('','','hide-m')}${td('','','hide-m')}${td('Order total',rs(rev),'n')}</tr></tfoot></table>
-  <h4>Order profit</h4>
-  <table><tbody><tr><td>Sales</td><td class="n">${rs(o.revenue)}</td></tr><tr><td>Landed cost of items</td><td class="n">−${rs(o.cogs)}</td></tr><tr><td><b>Gross profit</b></td><td class="n"><b>${rs(o.revenue-o.cogs)}</b> <span class="muted">${pf(pct(o.revenue-o.cogs,o.revenue))}</span></td></tr>
-  ${o.delivery?`<tr><td>Delivery cost</td><td class="n neg">−${rs(o.delivery.cost)}</td></tr>`:''}${cl.map(c=>`<tr><td class="neg">Claim: ${esc(c.reason)}</td><td class="n neg">−${rs(claimCost(c))}</td></tr>`).join('')}
-  <tr><td><b>Profit on this order</b></td><td class="n"><b>${rs(o.revenue-o.cogs-(o.delivery?o.delivery.cost:0)-cl.reduce((s,c)=>s+claimCost(c),0))}</b></td></tr></tbody></table>
-  ${lines.some(l=>l.used)?`<h4>Where each item came from</h4><table class="rt"><thead><tr><th>Item</th><th>Vendor</th><th>DOT</th><th class="n">Qty</th><th class="n">Landed / unit</th></tr></thead><tbody>${lines.filter(l=>l.used).flatMap(l=>l.used.map(u=>`<tr>${td('',esc(l.desc),'t')}${td('Vendor',esc(ships.find(x=>x.id===u.ship).supplier))}${td('DOT',u.dot||'–')}${td('Qty',u.qty,'n')}${td('Landed / unit',rs(u.unit),'n')}</tr>`)).join('')}</tbody></table>`:''}`;
-  $('#drawer').classList.add('open');$('#dClose').onclick=closeDrawer;$('#dClose').focus();
-}
-function openSku(id){
-  const s=SKU(id),st=skuStock(s);
-  const L=lots.filter(l=>l.sku===id&&lotLeft(l)>0).sort((a,b)=>a.date<b.date?-1:1);
-  const mv=moves.filter(m=>m.sku===id&&inR(m.date));const sold=mv.filter(m=>m.kind==='sale'||m.kind==='return').reduce((a,m)=>a+m.qty,0);
-  let rev=0;orders.forEach(o=>{if(!o.revenue||!inR(o.date))return;o.lines.forEach(l=>{if(l.sku===id)rev+=l.qty*l.price})});const cost=mv.filter(m=>m.kind==='sale'||m.kind==='return').reduce((a,m)=>a+m.cost,0);
-  const cl=claims.filter(c=>c.sku===id&&inR(c.date));
-  $('#drawer').innerHTML=`<div style="display:flex;align-items:center;gap:10px"><h3 style="font-size:20px">${esc(skuName(s))}</h3><button class="btn sm" style="margin-left:auto" id="dClose">Close</button></div>
-  <dl class="kv"><dt>Product</dt><dd>${esc(s.brand)} ${esc(s.name)}</dd><dt>Size</dt><dd>${esc(s.size)} ${s.spec?`<span class="muted">· ${esc(s.spec)}</span>`:''}</dd><dt>SKU</dt><dd>${s.sku}</dd>${s.fits.length?`<dt>Fits</dt><dd>${s.fits.map(f=>`<span class="tag">${esc(f)}</span>`).join('')}</dd>`:''}<dt>Price</dt><dd>${rs(s.price)}${s.cat==='Rims'?' per set':''}</dd></dl>
-  <div class="stats"><div class="stat"><div class="l">In stock</div><div class="v">${st.qty}</div></div><div class="stat"><div class="l">Stock value</div><div class="v">${rsK(st.val)}</div></div><div class="stat"><div class="l">Sold (${periodName()})</div><div class="v">${sold}</div></div><div class="stat"><div class="l">Profit on those</div><div class="v">${rsK(rev-cost)}</div></div></div>
-  <h4>Stock batches <span class="muted" style="font-weight:400">(oldest is sold first)</span></h4>
-  <table class="rt"><thead><tr><th>Vendor</th><th>Received</th>${s.cat==='Tyres'?'<th>DOT</th>':''}<th class="n">Left</th><th class="n">Landed / unit</th></tr></thead><tbody>${L.map(l=>`<tr>${td('',`${esc(ships.find(x=>x.id===l.ship).supplier)}`,'t')}${td('Received',l.date>TODAY?'Arriving '+fds(l.date):fds(l.date))}${s.cat==='Tyres'?td('DOT',agePill(l.dot)):''}${td('Left',`<b>${lotLeft(l)}</b>`,'n')}${td('Landed / unit',rs(l.unit),'n')}</tr>`).join('')||'<tr><td colspan="5" class="empty">Out of stock.</td></tr>'}</tbody></table>
-  ${cl.length?`<h4>Claims &amp; damages</h4><table class="rt"><tbody>${cl.map(c=>`<tr>${td('',`${fds(c.date)} · ${esc(c.reason)}`,'t')}${td('Qty',c.qty,'n')}${td('Cost',rs(claimCost(c)),'n neg')}</tr>`).join('')}</tbody></table>`:''}`;
-  $('#drawer').classList.add('open');$('#dClose').onclick=closeDrawer;$('#dClose').focus();
-}
-function closeDrawer(){$('#drawer').classList.remove('open')}
+function closeDrawer(){const was=$('#drawer').classList.contains('open');$('#drawer').classList.remove('open');if(was&&lastFocus&&document.contains(lastFocus))try{lastFocus.focus()}catch(_){}}
 
 /* ================= modals ================= */
-function openModal(html,onMount){$('#modal').innerHTML=html;$('#ov').classList.add('open');onMount&&onMount()}
-function closeModal(){$('#ov').classList.remove('open');applyBrand()}
+let modalFocus=null;
+function openModal(html,onMount){if(!$('#ov').classList.contains('open'))modalFocus=document.activeElement;$('#modal').innerHTML=html;$('#ov').classList.add('open');$('#modal').scrollTop=0;onMount&&onMount();if(!$('#modal').contains(document.activeElement)){const f=$('#modal').querySelector('input:not([disabled]),select,button');f&&f.focus()}}
+function closeModal(){const was=$('#ov').classList.contains('open');$('#ov').classList.remove('open');applyBrand();if(was&&modalFocus&&document.contains(modalFocus))try{modalFocus.focus({preventScroll:true})}catch(_){}}
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2800)}
 /* ================= searchable dropdown =================
    options: [{value,label,sub,group,keys,disabled}]. Type to filter; arrow keys, Enter and Escape work. */
@@ -718,76 +725,6 @@ function combo(host,{options,value='',placeholder='Type to search…',label='',o
 const carOptions=(anyLabel)=>[{value:'',label:anyLabel},...CARS.map(([c])=>({value:c,label:c,keys:c.split(' ').slice(1).join(' ')}))];
 const skuLabel=s=>s.cat==='Tyres'?`${s.brand} ${s.size} ${s.name}`:`${s.brand} ${s.name}`;
 
-/* ================= new sale ================= */
-const PAY_BY_CHANNEL={Shop:['Cash','Card','Bank transfer','JazzCash','EasyPaisa'],Online:['COD','Bank transfer','JazzCash'],Dealer:['Dealer credit (30 days)','Bank transfer','Cash']};
-function defaultLabour(s,q){if(!s)return 0;return s.cat==='Tyres'?SERVICES.fit.price*q:s.cat==='Rims'?SERVICES.rimfit.price:s.sku.startsWith('OIL')?SERVICES.oil.price:500}
-function modalSale(){
-  const st={ch:'Shop',car:'',sku:'',labour:false,labourDirty:false};
-  openModal(`<h3>New sale</h3><div class="note" style="margin:0">The oldest stock is sold first, so the real cost goes into the profit.</div>
-  <form class="form" id="f" onsubmit="return false">
-   <label>Channel<select id="s_ch">${CHANNELS.map(c=>`<option>${c}</option>`).join('')}</select></label>
-   <div class="fld"><span class="fld-l" id="l_car">Car</span><div id="s_car"></div></div>
-   <div class="fld full"><span class="fld-l" id="l_item">Item</span><div id="s_item"></div></div>
-   <label>Quantity<input id="s_qty" type="number" min="1" step="1" value="4" inputmode="numeric"></label>
-   <label>Price each (Rs)<input id="s_price" type="number" min="0" step="100" inputmode="decimal"></label>
-   <label>Customer<input id="s_name" value="Walk-in customer"></label>
-   <label>City<select id="s_city"></select></label>
-   <label>Courier<select id="s_cour">${COURIERS.map(([c])=>`<option>${c}</option>`).join('')}</select><span class="hint" id="h_cour"></span></label>
-   <label>Payment<select id="s_pay"></select></label>
-   <div class="full" id="s_labwrap">
-     <label class="check"><input type="checkbox" id="s_lab"> Add fitting / labour charges</label>
-     <div class="sub-fields" id="s_labf" hidden>
-       <label>Fitting &amp; labour charges (Rs)<input id="s_labamt" type="number" min="0" step="100" inputmode="decimal"></label>
-       <label>Labour name<input id="s_labname" list="staffList" placeholder="Who did the fitting?" autocomplete="off"><datalist id="staffList">${SHOP_STAFF.map(n=>`<option value="${n}">`).join('')}</datalist></label>
-     </div>
-   </div>
-   <div class="calc" id="s_calc"></div></form><div class="err" id="s_err" role="alert"></div>
-   <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save sale</button></div>`,()=>{
-    const itemOpts=()=>['Tyres','Rims','Oils & Parts'].flatMap(c=>SKUS.filter(s=>s.cat===c&&(!st.car||!s.fits.length||s.fits.includes(st.car))).map(s=>{const q=stockOf(s.sku);return{value:s.sku,label:skuLabel(s),sub:q?`${q} in stock · ${rs(s.price)}`:'Out of stock',group:c,keys:s.fits.join(' ')+' '+s.sku,disabled:!q}}));
-    const carC=combo($('#s_car'),{options:carOptions('Any car'),value:'',placeholder:'Any car',label:'Car',onChange:v=>{st.car=v;itemC.setOptions(itemOpts());if(!itemC.value)pickFirst();else setItem(itemC.value)}});
-    const itemC=combo($('#s_item'),{options:itemOpts(),placeholder:'Search size, brand or car…',label:'Item',onChange:v=>setItem(v)});
-    const pickFirst=()=>{const f=itemOpts().find(o=>!o.disabled);itemC.value=f?f.value:'';setItem(itemC.value)};
-    const setItem=sku=>{st.sku=sku;const s=SKU(sku);if(!s){calc();return}
-      $('#s_price').value=st.ch==='Dealer'?Math.round(s.cost*1.14/100)*100:s.price;
-      $('#s_qty').value=Math.max(1,Math.min(stockOf(s.sku),s.cat==='Tyres'?4:1));st.labourDirty=false;labourDefault();calc()};
-    const labourDefault=()=>{if(!st.labourDirty)$('#s_labamt').value=defaultLabour(SKU(st.sku),+$('#s_qty').value||0)};
-    const setChannel=()=>{st.ch=$('#s_ch').value;const shop=st.ch==='Shop',online=st.ch==='Online';
-      $('#s_city').innerHTML=shop?'<option>Karachi</option>':CITIES.map(([c])=>`<option>${c}</option>`).join('');$('#s_city').disabled=shop;
-      $('#s_cour').disabled=!online;$('#h_cour').textContent=online?'':shop?'Not needed for shop sales':'Dealers are sent by cargo';
-      $('#s_pay').innerHTML=PAY_BY_CHANNEL[st.ch].map(p=>`<option>${p}</option>`).join('');
-      $('#s_labwrap').hidden=!shop;if(!shop){$('#s_lab').checked=false;$('#s_labf').hidden=true}
-      if(st.sku)setItem(st.sku);else calc()};
-    const calc=()=>{const s=SKU(st.sku);if(!s){$('#s_calc').innerHTML='<span>Choose an item to see the totals</span>';return}
-      const q=+$('#s_qty').value||0,p=+$('#s_price').value||0,lab=$('#s_lab').checked?(+$('#s_labamt').value||0):0;
-      const fifo=lots.filter(l=>l.sku===s.sku&&l.date<=TODAY&&lotLeft(l)>0).sort((a,b)=>a.date<b.date?-1:1);let left=q,c=0;for(const l of fifo){const t=Math.min(left,lotLeft(l));c+=t*l.unit;left-=t;if(!left)break}
-      const left2=stockOf(s.sku)-q;
-      $('#s_calc').innerHTML=`<span>Items <b>${rs(p*q)}</b></span>${lab?`<span>Fitting &amp; labour <b>${rs(lab)}</b></span>`:''}<span>Total <b>${rs(p*q+lab)}</b></span><span>Cost <b>${rs(c)}</b></span><span>Gross profit <b class="${p*q+lab-c<0?'neg':''}">${rs(p*q+lab-c)}</b></span><span>Stock after <b class="${left2<s.reorder?'neg':''}">${left2}</b></span>`};
-    $('#s_ch').onchange=setChannel;
-    $('#s_qty').oninput=()=>{labourDefault();calc()};$('#s_price').oninput=calc;
-    $('#s_lab').onchange=e=>{$('#s_labf').hidden=!e.target.checked;if(e.target.checked){labourDefault();$('#s_labname').focus()}calc()};
-    $('#s_labamt').oninput=()=>{st.labourDirty=true;calc()};
-    setChannel();pickFirst();
-    $('#mCancel').onclick=closeModal;
-    $('#mSave').onclick=()=>{const err=t=>$('#s_err').textContent=t;
-      const s=SKU(st.sku),q=Math.floor(+$('#s_qty').value||0),p=+$('#s_price').value||0,ch=st.ch;
-      if(!s)return err('Choose the item you are selling.');
-      if(q<1)return err('Quantity must be at least 1.');
-      if(q>stockOf(s.sku))return err(`Only ${stockOf(s.sku)} in stock.`);
-      const withLab=ch==='Shop'&&$('#s_lab').checked,lab=+$('#s_labamt').value||0,labName=$('#s_labname').value.trim();
-      if(withLab&&lab<=0)return err('Enter the fitting / labour charges, or untick the box.');
-      if(withLab&&!labName)return err('Enter the labour name.');
-      const ref=`SO-${seq.SO}`;const t=take(s.sku,q,TODAY,ref,'sale');
-      const lines=[{sku:s.sku,cat:s.cat,desc:skuName(s)+(s.cat==='Tyres'?' '+s.name:''),qty:q,price:p,cost:t.cost,used:t.used}];
-      if(withLab)lines.push({cat:'Services',desc:`Fitting & labour – ${labName}`,qty:1,price:lab,cost:0});
-      const pay=$('#s_pay').value,city=ch==='Shop'?'Karachi':$('#s_city').value;
-      const o=buildOrder({date:TODAY,channel:ch,customer:$('#s_name').value.trim()||'Walk-in customer',phone:'—',city,car:st.car||'—',lines,staff:withLab?labName:(ch==='Online'?'Online desk':'Counter'),courier:$('#s_cour').value,dealer:ch==='Dealer',fixedStatus:ch==='Online'?'Packed':undefined});
-      o.pay=pay;
-      if(ch==='Online'){o.paid=pay==='COD'?0:o.revenue;o.payStatus=pay==='COD'?'Not collected':'Paid'}
-      else if(ch==='Dealer'){o.status='In transit';const credit=pay.startsWith('Dealer credit');o.paid=credit?0:o.revenue;o.payStatus=credit?'Unpaid':'Paid'}
-      else{o.paid=o.revenue;o.payStatus='Paid'}
-      closeModal();toast(`Sale saved for ${o.customer}. ${skuName(s)} stock is now ${stockOf(s.sku)}.`);render()};
-  });
-}
 /* ================= vendors: ledger, screens, add inventory ================= */
 const venBills=id=>payments.filter(p=>p.vendor===id&&p.date<=TODAY);
 const venPays=id=>vpay.filter(p=>p.vendor===id&&p.date<=TODAY);
@@ -889,7 +826,7 @@ function modalPayVendor(id){
 let stockDraft=null;
 function modalAddStock(opts={}){
   const goodsV=()=>VENDORS.filter(v=>!COST_TYPES.includes(v.type));
-  const D=stockDraft&&!opts.vendor?stockDraft:{vendor:opts.vendor||'',car:'',imported:null,invoice:'',date:TODAY,lines:[{sku:'',qty:'',unit:'',dot:''}],freight:0,duties:0,clearing:0,transport:0,pay:'credit',paidAmt:0,method:'Bank transfer',costsPaid:true};
+  const D=stockDraft&&!opts.vendor&&!opts.lines?stockDraft:{vendor:opts.vendor||'',car:'',imported:null,invoice:'',date:TODAY,lines:opts.lines||[{sku:'',qty:'',unit:'',dot:''}],freight:0,duties:0,clearing:0,transport:0,pay:'credit',paidAmt:0,method:'Bank transfer',costsPaid:true};
   stockDraft=D;
   const isImport=()=>D.imported??(D.vendor?!/Karachi|Lahore|Pakistan/i.test(VEN(D.vendor).city):false);
   const vItems=()=>D.vendor?venItems(D.vendor):[];
@@ -979,19 +916,6 @@ function modalAddStock(opts={}){
   $('#ov').classList.add('open');draw();
 }
 
-function modalExpense(){
-  openModal(`<h3>Record expense</h3><form class="form" id="f" onsubmit="return false">
-  <label>Category<select id="e_cat">${['Rent','Salaries','Utilities','Fuel & generator','Marketing','Packaging','Misc'].map(x=>`<option>${x}</option>`).join('')}</select></label>
-  <label>Amount (Rs)<input id="e_amt" type="number" min="1" step="100" value="25000"></label>
-  <label>Date<input id="e_date" type="date" value="${TODAY}" max="${TODAY}"></label>
-  <label>Method<select id="e_meth">${['Cash','Bank transfer','Card','JazzCash'].map(x=>`<option>${x}</option>`).join('')}</select></label>
-  <label class="full">Description<input id="e_desc" value="Tyre changer machine repair"></label></form><div class="err" id="e_err" role="alert"></div>
-  <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save expense</button></div>`,()=>{
-    $('#mCancel').onclick=closeModal;
-    $('#mSave').onclick=()=>{const a=+$('#e_amt').value||0;if(a<=0){$('#e_err').textContent='Enter an amount above 0.';return}
-      expenses.push({id:nid('EX'),date:$('#e_date').value||TODAY,cat:$('#e_cat').value,desc:$('#e_desc').value,amount:a,method:$('#e_meth').value});closeModal();toast('Expense recorded.');render()};
-  });
-}
 
 /* ================= brand & theme ================= */
 const BRAND_DEFAULT={name:'Tyre Man',sub:'Online Enterprises',color:'#f5c400',logo:TM_LOGO,rail:'dark',mode:'light'};
@@ -1016,9 +940,489 @@ function applyBrand(){
   document.title=`${BRAND.name||'Tyre Man'} ERP`;
   const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=BRAND.rail==='white'?'#ffffff':BRAND.rail==='brand'?c:'#0d0d0d';
 }
+/* ================= order maths: discounts, returns, voids, payments ================= */
+const dueOf=o=>Math.max(0,Math.round(o.revenue-o.paid));
+const liveQty=l=>l.qty-(l.ret||0);
+function recomputeOrder(o){
+  o.byCat={};o.cogsCat={};o.cogs=0;
+  if(o.voided||o.status==='Returned'){o.revenue=0;return}
+  const gross=o.lines.reduce((s,l)=>s+liveQty(l)*l.price,0);
+  const disc=Math.min(o.discount||0,gross),f=gross?(gross-disc)/gross:0;
+  o.revenue=Math.round(gross-disc);
+  o.lines.forEach(l=>{const q=liveQty(l);if(q<=0)return;o.byCat[l.cat]=(o.byCat[l.cat]||0)+q*l.price*f;const c=(l.cost||0)*q/l.qty;o.cogs+=c;o.cogsCat[l.cat]=(o.cogsCat[l.cat]||0)+c});
+}
+function setPayStatus(o){
+  if(o.voided){o.payStatus='Voided';return}
+  if(o.status==='Returned'){o.payStatus='Returned';return}
+  if(dueOf(o)<=0){o.payStatus='Paid';return}
+  if(o.pay==='COD'&&o.paid<=0){o.payStatus=o.status==='Delivered'?'With courier':'Not collected';return}
+  o.payStatus=o.paid>0?'Partial':'Unpaid';
+}
+function addPayment(o,amount,method,date=TODAY,note=''){
+  cpay.push({id:nextRc(),date,order:o.id,customer:o.customer,amount:Math.round(amount),method,note});
+  o.paid=Math.round(o.paid+amount);setPayStatus(o);
+}
+function refundIfOverpaid(o,method,note){const over=Math.round(o.paid-o.revenue);if(over>0){cpay.push({id:nextRc(),date:TODAY,order:o.id,customer:o.customer,amount:-over,method,note});o.paid-=over}return Math.max(0,over)}
+// put stock back from an order line, newest batch first
+function returnStock(o,l,qty,reason){
+  let left=qty;
+  for(let i=(l.used||[]).length-1;i>=0&&left>0;i--){const u=l.used[i];const q=Math.min(u.qty-(u.ret||0),left);if(q<=0)continue;
+    const lot=lots.find(x=>x.id===u.lot);if(lot)lot.used-=q;u.ret=(u.ret||0)+q;left-=q;
+    moves.push({lot:u.lot,ship:u.ship,sku:l.sku,ref:o.id,date:TODAY,qty:-q,cost:-q*u.unit,kind:'return',reason})}
+}
+function voidOrder(o,reason,refundMethod){
+  o.lines.forEach(l=>{const q=liveQty(l);if(q>0&&l.used)returnStock(o,l,q,'Order voided');l.ret=l.qty});
+  if(o.delivery&&o.status==='Packed')o.delivery.cost=0;
+  o.voided={date:TODAY,reason,revenue:o.revenue};o.status='Voided';recomputeOrder(o);
+  const refund=refundIfOverpaid(o,refundMethod,'Refund – order voided');setPayStatus(o);return refund;
+}
+function courierReturn(o){
+  o.lines.forEach(l=>{const q=liveQty(l);if(q>0&&l.used)returnStock(o,l,q,'Returned by courier (refused)')});
+  o.returned={revenue:o.revenue,cogs:o.cogs};if(o.delivery)o.delivery.cost*=2;o.status='Returned';recomputeOrder(o);
+  refundIfOverpaid(o,'Bank transfer','Refund – parcel returned');setPayStatus(o);
+}
+function returnItems(o,qtys,reason,toStock,refundMethod){
+  const items=[];
+  o.lines.forEach((l,i)=>{const q=qtys[i]||0;if(q<=0)return;
+    if(toStock&&l.used)returnStock(o,l,q,`Customer return – ${reason}`);
+    else if(l.used){const cost=(l.cost||0)*q/l.qty;claims.push({id:nid('CL'),date:TODAY,order:o.id,sku:l.sku,cat:l.cat,qty:q,cost,reason:`Returned faulty – ${reason}`,customer:o.customer,supplierCredit:0})}
+    l.ret=(l.ret||0)+q;items.push(`${q}× ${l.desc}`)});
+  recomputeOrder(o);const refund=refundIfOverpaid(o,refundMethod,`Refund – ${reason}`);setPayStatus(o);
+  o.returns=(o.returns||[]).concat({date:TODAY,reason,items,refund,toStock});return refund;
+}
+
+/* ================= small UI helpers ================= */
+let lastFocus=null;
+function showDrawer(html){if(!$('#drawer').classList.contains('open'))lastFocus=document.activeElement;$('#drawer').innerHTML=html;$('#drawer').classList.add('open');const c=$('#dClose');if(c){c.onclick=closeDrawer;c.focus()}}
+function confirmBox({title,text,ok='Confirm',danger=false,input=null,select=null}){
+  return new Promise(res=>{
+    openModal(`<h3>${esc(title)}</h3><p class="note" style="margin:6px 0 0;font-size:15px;color:var(--ink-2)">${text}</p>
+      ${input?`<form class="form" style="grid-template-columns:1fr" onsubmit="return false"><label>${esc(input.label)}<input id="cb_in" placeholder="${esc(input.placeholder||'')}" value="${esc(input.value||'')}"></label></form>`:''}
+      ${select?`<form class="form" style="grid-template-columns:1fr" onsubmit="return false"><label>${esc(select.label)}<select id="cb_sel">${select.options.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label></form>`:''}
+      <div class="err" id="cb_err" role="alert"></div>
+      <div class="m-foot"><button class="btn" id="cb_no">Cancel</button><button class="btn ${danger?'danger':'pri'}" id="cb_ok">${esc(ok)}</button></div>`,()=>{
+      $('#cb_no').onclick=()=>{closeModal();res(null)};
+      $('#cb_ok').onclick=()=>{const v=input?$('#cb_in').value.trim():true;if(input&&input.required&&!v){$('#cb_err').textContent=input.required;return}closeModal();res({value:v,select:select?$('#cb_sel').value:null})};
+      (input?$('#cb_in'):$('#cb_ok')).focus()});
+  });
+}
+const waNumber=p=>{let d=String(p||'').replace(/\D/g,'');if(!d)return '';if(d.startsWith('0'))d='92'+d.slice(1);else if(d.length===10&&d.startsWith('3'))d='92'+d;return d};
+const waLink=(phone,text)=>`https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`;
+const telLink=p=>`tel:${String(p||'').replace(/[^\d+]/g,'')}`;
+const hasPhone=p=>p&&p!=='—'&&waNumber(p).length>=10;
+function downloadCSV(name,rows){
+  const csv='﻿'+rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast(`${rows.length-1} rows downloaded. Open the file in Excel.`);
+}
+function printNow(mode){document.body.classList.add(mode);const done=()=>{document.body.classList.remove(mode);removeEventListener('afterprint',done)};addEventListener('afterprint',done);setTimeout(()=>{window.print();setTimeout(done,1500)},50)}
+const emptyRow=(cols,msg,actions='')=>`<tr><td colspan="${cols}" class="empty"><div>${msg}</div>${actions?`<div class="empty-actions">${actions}</div>`:''}</td></tr>`;
+const prevRange=(from,to)=>{const n=daysBetween(from,to)+1;return[addDays(from,-n),addDays(from,-1)]};
+function delta(cur,prev,{inverse=false}={}){
+  if(!prev)return '';const d=(cur-prev)/Math.abs(prev)*100;if(!isFinite(d))return '';
+  const up=d>=0,good=inverse?!up:up;return `<span class="delta ${good?'up':'down'}">${up?'▲':'▼'} ${Math.abs(d).toFixed(0)}%</span> vs previous period`;
+}
+
+/* ================= customers ================= */
+function custList(dealer){
+  const m=new Map();
+  if(dealer)DEALERS.forEach(([name,city])=>m.set(name.toLowerCase(),{name,phone:'',city,dealer:true,car:'',last:''}));
+  orders.forEach(o=>{if(o.customer==='Walk-in customer'||!!o.dealer!==!!dealer)return;const k=o.customer.toLowerCase();const c=m.get(k);
+    if(!c||o.date>=c.last)m.set(k,{name:o.customer,phone:o.phone&&o.phone!=='—'?o.phone:(c?c.phone:''),city:o.city,dealer:!!o.dealer,car:o.car!=='—'?o.car:(c?c.car:''),last:o.date})});
+  return[...m.values()].sort((a,b)=>a.name.localeCompare(b.name));
+}
+function customerStats(name){
+  const O=orders.filter(o=>o.customer===name).sort((a,b)=>a.date<b.date?1:-1);
+  const P=cpay.filter(p=>p.customer===name).sort((a,b)=>a.date<b.date?1:-1);
+  return{O,P,spend:O.reduce((s,o)=>s+o.revenue,0),due:O.reduce((s,o)=>s+(o.pay==='COD'&&o.status!=='Delivered'?0:dueOf(o)),0),first:O[O.length-1]};
+}
+function openCustomer(name){
+  const {O,P,spend,due,first}=customerStats(name);if(!first)return;const last=O[0];
+  const phone=O.find(o=>hasPhone(o.phone))?.phone||'';
+  showDrawer(`<div class="d-head"><h3>${esc(name)}</h3>${first.dealer?'<span class="pill info">Dealer</span>':''}<button class="btn sm" style="margin-left:auto" id="dClose">Close</button></div>
+  <dl class="kv"><dt>Phone</dt><dd>${phone?esc(phone):'<span class="muted">Not recorded</span>'}</dd><dt>City</dt><dd>${esc(last.city)}</dd>${[...new Set(O.map(o=>o.car).filter(c=>c!=='—'))].length?`<dt>Cars</dt><dd>${[...new Set(O.map(o=>o.car).filter(c=>c!=='—'))].map(c=>`<span class="tag">${esc(c)}</span>`).join('')}</dd>`:''}<dt>Customer since</dt><dd>${fd(first.date)}</dd></dl>
+  <div class="stats"><div class="stat"><div class="l">Orders</div><div class="v">${O.length}</div></div><div class="stat"><div class="l">Total spend</div><div class="v">${rsK(spend)}</div></div><div class="stat" style="grid-column:span 2"><div class="l">Owes you</div><div class="v ${due>0?'neg':''}">${rs(due)}</div></div></div>
+  <div class="d-actions">${due>0?'<button class="btn pri" id="cPay">Record payment</button>':''}<button class="btn" id="cSale">+ New sale</button>${phone?`<a class="btn" href="${waLink(phone,`Hi ${name}, this is Tyre Man.${due>0?` Your balance is ${rs(due)}.`:''}`)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn" href="${telLink(phone)}">Call</a>`:''}</div>
+  <h4>Orders</h4><table class="rt"><thead><tr><th>Order</th><th class="n">Amount</th><th>Payment</th></tr></thead><tbody>${O.map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('',`${fd(o.date)}<span class="sub-line">${o.channel} · ${esc(o.lines.filter(l=>l.cat!=='Services').map(l=>`${l.qty}× ${l.desc}`).join(', '))}</span>`,'t')}${td('Amount',rs(o.revenue),'n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')}</tbody></table>
+  ${P.length?`<h4>Payments</h4><table class="rt"><tbody>${P.map(p=>`<tr>${td('',`${fd(p.date)}<span class="sub-line">${esc(p.method)}${p.note?' · '+esc(p.note):''}</span>`,'t')}${td('Amount',`<b class="${p.amount<0?'neg':''}">${p.amount<0?'Refund ':''}${rs(Math.abs(p.amount))}</b>`,'n')}</tr>`).join('')}</tbody></table>`:''}`);
+  const cp=$('#cPay');if(cp)cp.onclick=()=>modalCustomerPayment(name);
+  $('#cSale').onclick=()=>{closeDrawer();modalSale({customer:{name,phone,city:last.city,dealer:!!first.dealer,car:O.find(o=>o.car!=='—')?.car||''}})};
+}
+function modalCustomerPayment(name){
+  const {O,due}=customerStats(name);
+  const open=O.filter(o=>dueOf(o)>0&&!(o.pay==='COD'&&o.status!=='Delivered')).sort((a,b)=>a.date<b.date?-1:1);
+  openModal(`<h3>Payment from ${esc(name)}</h3><div class="note" style="margin:0">They owe ${rs(due)} on ${open.length} order${open.length===1?'':'s'}. The payment clears the oldest orders first.</div>
+  <form class="form" onsubmit="return false">
+    <label>Amount (Rs)<input id="cp_amt" type="number" min="1" value="${due}" inputmode="decimal"></label>
+    <label>Date<input id="cp_date" type="date" value="${TODAY}" max="${TODAY}"></label>
+    <label>Method<select id="cp_meth">${['Cash','Bank transfer','Cheque','JazzCash','EasyPaisa'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+    <label>Reference / note<input id="cp_note" placeholder="e.g. cheque no."></label></form>
+  <div class="err" id="cp_err" role="alert"></div>
+  <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save payment</button></div>`,()=>{
+    $('#cp_amt').focus();$('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{let a=+$('#cp_amt').value||0;if(a<=0)return $('#cp_err').textContent='Enter an amount above 0.';if(a>due+1)return $('#cp_err').textContent=`That's more than they owe (${rs(due)}).`;
+      const date=$('#cp_date').value||TODAY,m=$('#cp_meth').value,n=$('#cp_note').value.trim();
+      for(const o of open){if(a<=0)break;const t=Math.min(a,dueOf(o));addPayment(o,t,m,date,n);a-=t}
+      closeModal();toast('Payment recorded.');render();openCustomer(name)};
+  });
+}
+
+/* ================= new sale: several items, discount, customer, payment ================= */
+const PAY_BY_CHANNEL={Shop:['Cash','Card','Bank transfer','JazzCash','EasyPaisa'],Online:['COD','Bank transfer','JazzCash','EasyPaisa'],Dealer:['Dealer credit (30 days)','Bank transfer','Cash','Cheque']};
+function defaultLabour(s,q){if(!s||!q)return 0;return s.cat==='Tyres'?SERVICES.fit.price*q:s.cat==='Rims'?SERVICES.rimfit.price*q:s.sku.startsWith('OIL')?SERVICES.oil.price:0}
+function fifoCost(sku,q){const L=lots.filter(l=>l.sku===sku&&l.date<=TODAY&&lotLeft(l)>0).sort((a,b)=>a.date<b.date?-1:1);let left=q,c=0;for(const l of L){const t=Math.min(left,lotLeft(l));c+=t*l.unit;left-=t;if(!left)break}return c}
+function modalSale(pre={}){
+  const st={ch:pre.customer?.dealer?'Dealer':(pre.channel||'Shop'),car:pre.customer?.car||'',cust:'',newName:'',lines:[{sku:'',qty:'',price:''}],labDirty:false,recvDirty:false};
+  openModal(`<h3>New sale</h3>
+  <form class="form" id="f" onsubmit="return false">
+   <label>Sale type<select id="s_ch">${CHANNELS.map(c=>`<option ${c===st.ch?'selected':''}>${c}</option>`).join('')}</select></label>
+   <div class="fld"><span class="fld-l">Customer</span><div id="s_cust"></div></div>
+   <label id="w_name" hidden>Customer name<input id="s_name" autocomplete="off"></label>
+   <label id="w_phone">Phone<input id="s_phone" inputmode="tel" placeholder="03xx-xxxxxxx" autocomplete="off"></label>
+   <label>City<select id="s_city"></select></label>
+   <div class="fld"><span class="fld-l">Car</span><div id="s_car"></div></div>
+   <div class="full"><div class="fld-l" style="margin-bottom:8px">Items</div><div id="s_lines"></div><button type="button" class="btn sm" id="s_add">+ Add another item</button></div>
+   <div class="full" id="s_labwrap">
+     <label class="check"><input type="checkbox" id="s_lab"> Add fitting / labour charges</label>
+     <div class="sub-fields" id="s_labf" hidden>
+       <label>Fitting &amp; labour charges (Rs)<input id="s_labamt" type="number" min="0" step="100" inputmode="decimal"></label>
+       <label>Labour name<input id="s_labname" list="staffList" placeholder="Who did the fitting?" autocomplete="off"><datalist id="staffList">${SHOP_STAFF.map(n=>`<option value="${n}">`).join('')}</datalist></label>
+     </div>
+   </div>
+   <label>Discount (Rs)<input id="s_disc" type="number" min="0" step="100" value="0" inputmode="decimal"></label>
+   <label>Courier<select id="s_cour">${COURIERS.map(([c])=>`<option>${c}</option>`).join('')}</select><span class="hint" id="h_cour"></span></label>
+   <label>Payment method<select id="s_pay"></select></label>
+   <label>Amount received now (Rs)<input id="s_recv" type="number" min="0" step="100" inputmode="decimal"><span class="hint" id="h_recv"></span></label>
+   <div class="calc" id="s_calc"></div></form><div class="err" id="s_err" role="alert"></div>
+   <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save sale</button></div>`,()=>{
+    const itemOpts=()=>['Tyres','Rims','Oils & Parts'].flatMap(c=>SKUS.filter(s=>s.cat===c&&(!st.car||!s.fits.length||s.fits.includes(st.car))).map(s=>{const q=stockOf(s.sku);return{value:s.sku,label:skuLabel(s),sub:q?`${q} in stock · ${rs(s.price)}`:'Out of stock',group:c,keys:s.fits.join(' ')+' '+s.sku,disabled:!q}}));
+    const priceFor=s=>st.ch==='Dealer'?Math.round(s.cost*1.14/100)*100:s.price;
+    const custOpts=()=>st.ch==='Dealer'?[{value:'__new',label:'+ New dealer'},...custList(true).map(c=>({value:'c:'+c.name,label:c.name,sub:[c.city,c.phone].filter(Boolean).join(' · '),keys:c.phone}))]
+      :[...(st.ch==='Shop'?[{value:'__walkin',label:'Walk-in customer',sub:'No name needed'}]:[]),{value:'__new',label:'+ New customer'},...custList(false).map(c=>({value:'c:'+c.name,label:c.name,sub:[c.city,c.phone,c.car].filter(Boolean).join(' · '),keys:c.phone}))];
+    const custC=combo($('#s_cust'),{options:custOpts(),placeholder:'Search name or phone…',label:'Customer',onChange:v=>setCust(v)});
+    const setCust=v=>{st.cust=v;const isNew=v==='__new';$('#w_name').hidden=!isNew;
+      if(v.startsWith('c:')){const c=custList(st.ch==='Dealer').find(x=>x.name===v.slice(2));if(c){$('#s_phone').value=c.phone||'';if(st.ch!=='Shop'&&c.city&&[...$('#s_city').options].some(o=>o.value===c.city))$('#s_city').value=c.city;if(c.car&&!st.car){st.car=c.car;carC.value=c.car;refreshItems()}}}
+      else if(v==='__walkin')$('#s_phone').value='';
+      if(isNew){$('#s_phone').value='';setTimeout(()=>$('#s_name').focus(),0)}};
+    const carC=combo($('#s_car'),{options:carOptions('Any car'),value:st.car,placeholder:'Any car',label:'Car',onChange:v=>{st.car=v;refreshItems()}});
+    const refreshItems=()=>renderLines();
+    const renderLines=()=>{
+      $('#s_lines').innerHTML=st.lines.map((l,i)=>`<div class="cart-line">
+        <div class="fld cl-item"><span class="fld-l">Item ${st.lines.length>1?i+1:''}</span><div data-sl="${i}"></div></div>
+        <label>Qty<input type="number" min="1" step="1" data-q="${i}" value="${l.qty}" inputmode="numeric"></label>
+        <label>Price each (Rs)<input type="number" min="0" step="100" data-p="${i}" value="${l.price}" inputmode="decimal"></label>
+        <div class="cl-tot"><span class="fld-l">Line total</span><b id="lt${i}">${rs((+l.qty||0)*(+l.price||0))}</b></div>
+        <button type="button" class="btn sm" data-rm="${i}" aria-label="Remove item ${i+1}" ${st.lines.length<2?'disabled':''}>Remove</button></div>`).join('');
+      $$('#s_lines [data-sl]').forEach(h=>{const i=+h.dataset.sl;combo(h,{options:itemOpts(),value:st.lines[i].sku,placeholder:'Search size, brand or car…',label:`Item ${i+1}`,
+        onChange:v=>{const s=SKU(v);st.lines[i].sku=v;st.lines[i].price=priceFor(s);const already=st.lines.filter((x,k)=>k!==i&&x.sku===v).reduce((a,x)=>a+(+x.qty||0),0);st.lines[i].qty=Math.max(1,Math.min(stockOf(v)-already,s.cat==='Tyres'?4:1));renderLines();calc()}})});
+      $$('#s_lines [data-q]').forEach(el=>el.oninput=()=>{st.lines[+el.dataset.q].qty=el.value;lineTot(+el.dataset.q);calc()});
+      $$('#s_lines [data-p]').forEach(el=>el.oninput=()=>{st.lines[+el.dataset.p].price=el.value;lineTot(+el.dataset.p);calc()});
+      $$('#s_lines [data-rm]').forEach(b=>b.onclick=()=>{if(st.lines.length>1){st.lines.splice(+b.dataset.rm,1);renderLines();calc()}});
+    };
+    const lineTot=i=>{const l=st.lines[i];$('#lt'+i).textContent=rs((+l.qty||0)*(+l.price||0))};
+    const totals=()=>{const sub=st.lines.reduce((s,l)=>s+(l.sku?(+l.qty||0)*(+l.price||0):0),0);const lab=st.ch==='Shop'&&$('#s_lab').checked?(+$('#s_labamt').value||0):0;const disc=+$('#s_disc').value||0;
+      const cost=Object.entries(st.lines.reduce((m,l)=>{if(l.sku)m[l.sku]=(m[l.sku]||0)+(+l.qty||0);return m},{})).reduce((s,[k,q])=>s+fifoCost(k,q),0);return{sub,lab,disc,total:Math.max(0,sub+lab-disc),cost}};
+    const recvDefault=()=>{const m=$('#s_pay').value,t=totals().total;if(st.ch==='Online'&&m==='COD')return 0;if(st.ch==='Dealer'&&m.startsWith('Dealer'))return 0;return t};
+    const calc=()=>{
+      if(!st.labDirty)$('#s_labamt').value=st.lines.reduce((s,l)=>s+defaultLabour(SKU(l.sku),+l.qty||0),0);
+      const t=totals();if(!st.recvDirty)$('#s_recv').value=recvDefault();
+      const cod=st.ch==='Online'&&$('#s_pay').value==='COD';$('#s_recv').disabled=cod;$('#h_recv').textContent=cod?'The courier collects this on delivery':'';
+      if(!st.lines.some(l=>l.sku)){$('#s_calc').innerHTML='<span>Choose an item to see the totals</span>';return}
+      $('#s_calc').innerHTML=`<span>Items <b>${rs(t.sub)}</b></span>${t.lab?`<span>Fitting &amp; labour <b>${rs(t.lab)}</b></span>`:''}${t.disc?`<span>Discount <b class="neg">−${rs(t.disc)}</b></span>`:''}<span>Total <b>${rs(t.total)}</b></span><span>Cost of items <b>${rs(t.cost)}</b></span><span>Gross profit <b class="${t.total-t.cost<0?'neg':''}">${rs(t.total-t.cost)}</b></span>`};
+    const setChannel=()=>{st.ch=$('#s_ch').value;const shop=st.ch==='Shop',online=st.ch==='Online';
+      $('#s_city').innerHTML=shop?'<option>Karachi</option>':CITIES.map(([c])=>`<option>${c}</option>`).join('');$('#s_city').disabled=shop;
+      $('#s_cour').disabled=!online;$('#h_cour').textContent=online?'':shop?'Not needed for shop sales':'Dealers are sent by cargo';
+      $('#s_pay').innerHTML=PAY_BY_CHANNEL[st.ch].map(p=>`<option>${p}</option>`).join('');
+      $('#s_labwrap').hidden=!shop;if(!shop){$('#s_lab').checked=false;$('#s_labf').hidden=true}
+      custC.setOptions(custOpts());
+      if(pre.customer&&!st._pre){st._pre=true;custC.value='c:'+pre.customer.name;setCust('c:'+pre.customer.name);if(pre.customer.phone)$('#s_phone').value=pre.customer.phone}
+      else if(!custC.value){const d=shop?'__walkin':'__new';custC.value=d;setCust(d)}
+      st.lines.forEach(l=>{const s=SKU(l.sku);if(s)l.price=priceFor(s)});st.recvDirty=false;renderLines();calc()};
+    $('#s_ch').onchange=setChannel;
+    $('#s_add').onclick=()=>{st.lines.push({sku:'',qty:'',price:''});renderLines();const h=$$('#s_lines [data-sl]');h[h.length-1].querySelector('input').focus()};
+    $('#s_lab').onchange=e=>{$('#s_labf').hidden=!e.target.checked;if(e.target.checked)$('#s_labname').focus();calc()};
+    $('#s_labamt').oninput=()=>{st.labDirty=true;calc()};
+    $('#s_disc').oninput=calc;$('#s_pay').onchange=()=>{st.recvDirty=false;calc()};$('#s_recv').oninput=()=>{st.recvDirty=true};
+    setChannel();
+    $('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{
+      const err=t=>{$('#s_err').textContent=t;$('#s_err').scrollIntoView({block:'nearest'})};
+      const ch=st.ch,L=st.lines.filter(l=>l.sku);
+      if(!L.length)return err('Add at least one item.');
+      for(const l of L){if(!(+l.qty>=1))return err(`Enter a quantity for ${skuLabel(SKU(l.sku))}.`);if(!(+l.price>=0)||l.price==='')return err(`Enter a price for ${skuLabel(SKU(l.sku))}.`)}
+      const need={};L.forEach(l=>need[l.sku]=(need[l.sku]||0)+Math.floor(+l.qty));for(const [k,q] of Object.entries(need))if(q>stockOf(k))return err(`Only ${stockOf(k)} of ${skuLabel(SKU(k))} in stock.`);
+      let name=st.cust==='__walkin'?'Walk-in customer':st.cust==='__new'?$('#s_name').value.trim():st.cust.slice(2);
+      if(!name)return err(st.cust==='__new'?'Enter the customer name.':'Choose a customer.');
+      const phone=$('#s_phone').value.trim();
+      if(ch==='Online'&&!phone)return err('Enter a phone number; the courier needs it.');
+      const t=totals(),withLab=ch==='Shop'&&$('#s_lab').checked,labName=$('#s_labname').value.trim();
+      if(withLab&&t.lab<=0)return err('Enter the fitting / labour charges, or untick the box.');
+      if(withLab&&!labName)return err('Enter the labour name.');
+      if(t.disc<0||t.disc>t.sub+t.lab)return err('The discount is more than the sale.');
+      const pay=$('#s_pay').value,recv=$('#s_recv').disabled?0:(+$('#s_recv').value||0);
+      if(recv>t.total+1)return err(`Amount received is more than the total (${rs(t.total)}).`);
+      const ref=`SO-${seq.SO}`;
+      const lines=L.map(l=>{const s=SKU(l.sku),q=Math.floor(+l.qty);const tk=take(s.sku,q,TODAY,ref,'sale');return{sku:s.sku,cat:s.cat,desc:skuName(s)+(s.cat==='Tyres'?' '+s.name:''),qty:q,price:+l.price,cost:tk.cost,used:tk.used}});
+      if(withLab)lines.push({cat:'Services',desc:`Fitting & labour – ${labName}`,qty:1,price:t.lab,cost:0});
+      const o=buildOrder({date:TODAY,channel:ch,customer:name,phone:phone||'—',city:ch==='Shop'?'Karachi':$('#s_city').value,car:st.car||'—',lines,staff:withLab?labName:(ch==='Online'?'Online desk':'Counter'),courier:$('#s_cour').value,dealer:ch==='Dealer',fixedStatus:ch==='Online'?'Packed':undefined});
+      o.pay=pay;o.status=ch==='Shop'?'Completed':'Packed';o.discount=t.disc;o.paid=0;recomputeOrder(o);
+      if(recv>0)addPayment(o,recv,pay.startsWith('Dealer')?'Bank transfer':pay);setPayStatus(o);
+      closeModal();render();openOrder(o.id);toast(`Sale saved: ${rs(o.revenue)}${dueOf(o)>0?`, ${rs(dueOf(o))} still to collect`:''}.`)};
+  });
+}
+
+/* ================= invoice ================= */
+const SHOP={name:'Tyre Man',sub:'Online Enterprises',address:'24th Commercial Street, DHA Phase II Ext, Karachi',phone:'0344-4466444',instagram:'@tyremanonline'};
+function invoiceHTML(o){
+  const items=o.lines.map(l=>({d:l.desc,q:liveQty(l),p:l.price})).filter(x=>x.q>0);const sub=items.reduce((s,x)=>s+x.q*x.p,0);
+  return `<div class="invoice">
+    <div class="inv-head"><img src="assets/tyreman-logo.png" alt="" width="64" height="64"><div><b>${SHOP.name}</b><span>${SHOP.sub}</span><span>${SHOP.address}</span><span>${SHOP.phone} · Instagram ${SHOP.instagram}</span></div>
+      <div class="inv-no"><b>Invoice</b><span>${o.id}</span><span>${fd(o.date)}</span></div></div>
+    <div class="inv-to"><div><span class="muted">Bill to</span><b>${esc(o.customer)}</b>${hasPhone(o.phone)?`<span>${esc(o.phone)}</span>`:''}<span>${esc(o.city)}</span></div>${o.car!=='—'?`<div><span class="muted">Vehicle</span><b>${esc(o.car)}</b></div>`:''}${o.voided?'<div><b class="neg">VOIDED</b></div>':''}</div>
+    <table class="inv-t"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr></thead><tbody>
+      ${items.map(x=>`<tr><td>${esc(x.d)}</td><td class="n">${x.q}</td><td class="n">${rs(x.p)}</td><td class="n">${rs(x.q*x.p)}</td></tr>`).join('')}</tbody></table>
+    <div class="inv-sum"><span>Subtotal</span><b>${rs(sub)}</b>${o.discount?`<span>Discount</span><b>−${rs(Math.min(o.discount,sub))}</b>`:''}<span class="big">Total</span><b class="big">${rs(o.revenue)}</b><span>Paid</span><b>${rs(o.paid)}</b><span>Balance</span><b class="${dueOf(o)>0?'neg':''}">${rs(dueOf(o))}</b></div>
+    <p class="inv-foot">Payment: ${esc(o.pay)}${o.delivery&&o.delivery.courier!=='—'?` · Delivery: ${esc(o.delivery.courier)}${o.delivery.cn!=='—'?' '+o.delivery.cn:''}`:''}<br>Thank you for your business.</p></div>`;
+}
+const invoiceText=o=>[`${SHOP.name} – Invoice ${o.id}`,fd(o.date),'',...o.lines.filter(l=>liveQty(l)>0).map(l=>`${liveQty(l)} × ${l.desc} = ${rs(liveQty(l)*l.price)}`),...(o.discount?[`Discount: −${rs(o.discount)}`]:[]),`Total: ${rs(o.revenue)}`,`Paid: ${rs(o.paid)}`,...(dueOf(o)>0?[`Balance: ${rs(dueOf(o))}`]:[]),'',`Thank you, ${SHOP.name} ${SHOP.phone}`].join('\n');
+function modalInvoice(id){
+  const o=orders.find(x=>x.id===id);
+  openModal(`${invoiceHTML(o)}<div class="m-foot"><button class="btn" id="mCancel">Close</button>${hasPhone(o.phone)?`<a class="btn" href="${waLink(o.phone,invoiceText(o))}" target="_blank" rel="noopener">Send on WhatsApp</a>`:`<a class="btn" href="${waLink('',invoiceText(o))}" target="_blank" rel="noopener">Share on WhatsApp</a>`}<button class="btn pri" id="iPrint">Print</button></div>`,()=>{
+    $('#mCancel').onclick=closeModal;$('#iPrint').onclick=()=>{$('#printArea').innerHTML=invoiceHTML(o);printNow('print-invoice')};$('#iPrint').focus()});
+}
+
+/* ================= order detail with actions ================= */
+function openOrder(id){
+  const o=orders.find(x=>x.id===id);if(!o)return;
+  const cl=claims.filter(c=>c.order===o.id),P=cpay.filter(p=>p.order===o.id),due=dueOf(o);
+  const codPending=o.pay==='COD'&&o.status!=='Delivered'&&!o.voided&&o.status!=='Returned';
+  const closed=o.voided||o.status==='Returned';
+  const canRet=!closed&&o.lines.some(l=>l.used&&liveQty(l)>0)&&(o.channel==='Shop'||o.status==='Delivered');
+  const delivMsg=o.delivery&&o.delivery.cn!=='—'?` Tracking: ${o.delivery.courier} ${o.delivery.cn}.`:'';
+  const gross=o.lines.reduce((s,l)=>s+liveQty(l)*l.price,0);
+  showDrawer(`<div class="d-head"><h3>${o.id}</h3><span class="pill neutral">${o.channel}</span>${o.voided?'<span class="pill crit">Voided</span>':''}<button class="btn sm" style="margin-left:auto" id="dClose">Close</button></div>
+  ${o.voided?`<div class="banner crit">Voided on ${fd(o.voided.date)}: ${esc(o.voided.reason)}</div>`:''}
+  <div class="d-actions">${!o.voided?'<button class="btn pri" data-act="inv">Invoice</button>':''}${hasPhone(o.phone)?`<a class="btn" href="${waLink(o.phone,`Hi ${o.customer}, this is Tyre Man about order ${o.id}. Total ${rs(o.revenue)}${due>0?`, balance ${rs(due)}`:''}.${delivMsg}`)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn" href="${telLink(o.phone)}">Call</a>`:''}</div>
+  <dl class="kv"><dt>Date</dt><dd>${fd(o.date)}</dd><dt>Customer</dt><dd><a href="#customers" data-cust="${esc(o.customer)}" class="link">${esc(o.customer)}</a> ${hasPhone(o.phone)?`<span class="muted">${esc(o.phone)}</span>`:''}</dd><dt>City</dt><dd>${esc(o.city)}</dd>${o.car!=='—'?`<dt>Car</dt><dd>${esc(o.car)}</dd>`:''}<dt>Handled by</dt><dd>${esc(o.staff)}</dd>
+  ${o.delivery?`<dt>Delivery</dt><dd>${esc(o.delivery.courier)} ${o.delivery.cn!=='—'?`· ${o.delivery.cn}`:''}<br>${statusPill(o.status)}</dd>`:''}<dt>Payment</dt><dd>${esc(o.pay)}<br>${payPill(o.payStatus)} ${o.paid?rs(o.paid)+' received':''}${due>0&&!closed?` · <b class="neg">${rs(due)} due</b>`:''}</dd></dl>
+  ${!closed&&(o.delivery||due>0)?`<div class="d-actions">
+    ${o.delivery&&o.status==='Packed'?'<button class="btn" data-act="transit">Mark dispatched</button>':''}
+    ${o.delivery&&(o.status==='Packed'||o.status==='In transit')?'<button class="btn" data-act="delivered">Mark delivered</button>':''}
+    ${o.channel==='Online'&&(o.status==='Packed'||o.status==='In transit')?'<button class="btn" data-act="creturn">Returned by courier</button>':''}
+    ${o.pay==='COD'&&o.status==='Delivered'&&due>0?'<button class="btn pri" data-act="cod">COD received</button>':''}
+    ${due>0&&!codPending&&!(o.pay==='COD'&&o.status==='Delivered')?'<button class="btn pri" data-act="pay">Record payment</button>':''}</div>`:''}
+  <table class="rt"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Total</th></tr></thead><tbody>${o.lines.map(l=>`<tr>${td('',esc(l.desc)+(l.sku?`<span class="sub-line">SKU ${l.sku}${l.ret?` · ${l.ret} returned`:''}</span>`:''),'t')}${td('Qty',liveQty(l)+(l.ret?` <span class="muted">(of ${l.qty})</span>`:''),'n')}${td('Price',rs(l.price),'n')}${td('Total',rs(liveQty(l)*l.price),'n')}</tr>`).join('')}</tbody>
+  <tfoot>${o.discount?`<tr>${td('','Discount','t')}${td('','','hide-m')}${td('','','hide-m')}${td('Discount','−'+rs(Math.min(o.discount,gross)),'n')}</tr>`:''}<tr>${td('','Order total','t')}${td('','','hide-m')}${td('','','hide-m')}${td('Order total',rs(o.revenue),'n')}</tr></tfoot></table>
+  ${P.length?`<h4>Payments</h4><table class="rt"><tbody>${P.map(p=>`<tr>${td('',`${fd(p.date)}<span class="sub-line">${esc(p.method)}${p.note?' · '+esc(p.note):''}</span>`,'t')}${td('Amount',`<b class="${p.amount<0?'neg':''}">${p.amount<0?'Refund ':''}${rs(Math.abs(p.amount))}</b>`,'n')}</tr>`).join('')}</tbody></table>`:''}
+  ${(o.returns||[]).length?`<h4>Returns</h4><table class="rt"><tbody>${o.returns.map(r=>`<tr>${td('',`${fd(r.date)} · ${esc(r.reason)}<span class="sub-line">${esc(r.items.join(', '))}${r.toStock?' · back in stock':' · written off'}</span>`,'t')}${td('Refund',r.refund?rs(r.refund):'–','n')}</tr>`).join('')}</tbody></table>`:''}
+  ${!o.voided?`<h4>Order profit</h4>
+  <table><tbody><tr><td>Sales</td><td class="n">${rs(o.revenue)}</td></tr><tr><td>Cost of items</td><td class="n">−${rs(o.cogs)}</td></tr><tr><td><b>Gross profit</b></td><td class="n"><b>${rs(o.revenue-o.cogs)}</b> <span class="muted">${pf(pct(o.revenue-o.cogs,o.revenue))}</span></td></tr>
+  ${o.delivery&&o.delivery.cost?`<tr><td>Delivery cost</td><td class="n neg">−${rs(o.delivery.cost)}</td></tr>`:''}${cl.map(c=>`<tr><td class="neg">${esc(c.reason)}</td><td class="n neg">−${rs(claimCost(c))}</td></tr>`).join('')}
+  <tr><td><b>Profit on this order</b></td><td class="n"><b>${rs(o.revenue-o.cogs-(o.delivery?o.delivery.cost:0)-cl.reduce((s,c)=>s+claimCost(c),0))}</b></td></tr></tbody></table>`:''}
+  ${o.lines.some(l=>l.used)?`<h4>Where each item came from</h4><table class="rt"><thead><tr><th>Item</th><th>Vendor</th><th>DOT</th><th class="n">Qty</th><th class="n">Cost / unit</th></tr></thead><tbody>${o.lines.filter(l=>l.used).flatMap(l=>l.used.map(u=>`<tr>${td('',esc(l.desc),'t')}${td('Vendor',esc((ships.find(x=>x.id===u.ship)||{}).supplier||'–'))}${td('DOT',u.dot||'–')}${td('Qty',u.qty,'n')}${td('Cost / unit',rs(u.unit),'n')}</tr>`)).join('')}</tbody></table>`:''}
+  ${!o.voided?`<h4>Corrections</h4><div class="d-actions"><button class="btn" data-act="edit">Edit details</button>${canRet?'<button class="btn" data-act="ret">Return items</button>':''}<button class="btn danger-o" data-act="void">Void order</button></div>`:''}`);
+  $$('#drawer [data-act]').forEach(b=>b.onclick=()=>orderAction(o,b.dataset.act));
+}
+async function orderAction(o,act){
+  const done=msg=>{render();openOrder(o.id);if(msg)toast(msg)};
+  if(act==='inv')return modalInvoice(o.id);
+  if(act==='transit'){o.status='In transit';setPayStatus(o);return done('Marked as dispatched.')}
+  if(act==='delivered'){o.status='Delivered';setPayStatus(o);return done('Marked as delivered.')}
+  if(act==='creturn'){const r=await confirmBox({title:'Parcel returned by courier?',text:`The items go back into stock and the sale of ${rs(o.revenue)} is cancelled. Courier charges are counted both ways.`,ok:'Mark returned',danger:true});if(r){courierReturn(o);done('Parcel marked as returned. Stock is back.')}return}
+  if(act==='cod'){const r=await confirmBox({title:'COD received?',text:`Record ${rs(dueOf(o))} received from ${esc(o.delivery.courier)} for this order.`,ok:'Mark received'});if(r){addPayment(o,dueOf(o),`COD via ${o.delivery.courier}`);done('COD marked as received.')}return}
+  if(act==='pay')return modalOrderPayment(o);
+  if(act==='edit')return modalEditOrder(o);
+  if(act==='ret')return modalReturn(o);
+  if(act==='void'){
+    const r=await confirmBox({title:`Void ${o.id}?`,text:`Use this for a sale entered by mistake. Items go back into stock${o.paid>0?` and ${rs(o.paid)} is recorded as refunded`:''}. The order stays in the records, marked voided.`,ok:'Void order',danger:true,input:{label:'Reason',placeholder:'e.g. entered twice',required:'Enter a reason for voiding.'},select:o.paid>0?{label:'Refund method',options:['Cash','Bank transfer','JazzCash','EasyPaisa']}:null});
+    if(r){voidOrder(o,r.value,r.select||'Cash');done('Order voided. Stock is back.')}
+  }
+}
+function modalOrderPayment(o){
+  const due=dueOf(o);
+  openModal(`<h3>Record payment for ${o.id}</h3><div class="note" style="margin:0">${esc(o.customer)} owes ${rs(due)} on this order.</div>
+  <form class="form" onsubmit="return false"><label>Amount (Rs)<input id="op_amt" type="number" min="1" value="${due}" inputmode="decimal"></label>
+  <label>Method<select id="op_meth">${['Cash','Bank transfer','Card','JazzCash','EasyPaisa','Cheque'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <label>Date<input id="op_date" type="date" value="${TODAY}" max="${TODAY}"></label><label>Note<input id="op_note" placeholder="optional"></label></form>
+  <div class="err" id="op_err" role="alert"></div><div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save payment</button></div>`,()=>{
+    $('#op_amt').focus();$('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{const a=+$('#op_amt').value||0;if(a<=0)return $('#op_err').textContent='Enter an amount above 0.';if(a>due+1)return $('#op_err').textContent=`That's more than the ${rs(due)} due.`;
+      addPayment(o,a,$('#op_meth').value,$('#op_date').value||TODAY,$('#op_note').value.trim());closeModal();render();openOrder(o.id);toast('Payment recorded.')};
+  });
+}
+function modalEditOrder(o){
+  openModal(`<h3>Edit ${o.id}</h3><div class="note" style="margin:0">To change items or prices, void the order and enter it again, or use Return items.</div>
+  <form class="form" onsubmit="return false"><label>Customer name<input id="eo_name" value="${esc(o.customer)}"></label><label>Phone<input id="eo_phone" value="${esc(o.phone==='—'?'':o.phone)}" inputmode="tel"></label>
+  <label>City<input id="eo_city" value="${esc(o.city)}"></label><div class="fld"><span class="fld-l">Car</span><div id="eo_car"></div></div>
+  ${o.delivery&&o.delivery.cn!=='—'?`<label class="full">Tracking number<input id="eo_cn" value="${esc(o.delivery.cn)}"></label>`:''}</form>
+  <div class="err" id="eo_err" role="alert"></div><div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save changes</button></div>`,()=>{
+    const carC=combo($('#eo_car'),{options:carOptions('No car'),value:o.car==='—'?'':o.car,placeholder:'No car',label:'Car'});
+    $('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{const n=$('#eo_name').value.trim();if(!n)return $('#eo_err').textContent='Enter the customer name.';
+      const old=o.customer;o.customer=n;o.phone=$('#eo_phone').value.trim()||'—';o.city=$('#eo_city').value.trim()||o.city;o.car=carC.value||'—';const cn=$('#eo_cn');if(cn)o.delivery.cn=cn.value.trim()||o.delivery.cn;
+      if(old!==n)cpay.forEach(p=>{if(p.order===o.id)p.customer=n});closeModal();render();openOrder(o.id);toast('Order updated.')};
+  });
+}
+function modalReturn(o){
+  const L=o.lines.map((l,i)=>({l,i,max:l.used?liveQty(l):0})).filter(x=>x.max>0);
+  openModal(`<h3>Return items – ${o.id}</h3><div class="note" style="margin:0">Choose how many of each item came back.</div>
+  <form class="form" onsubmit="return false" style="grid-template-columns:1fr">${L.map(x=>`<label>${esc(x.l.desc)} <span class="muted" style="font-weight:400">(sold ${x.max} at ${rs(x.l.price)})</span><input type="number" min="0" max="${x.max}" value="0" data-rq="${x.i}" inputmode="numeric"></label>`).join('')}
+  <label>Reason<select id="rt_reason">${['Wrong size','Customer changed mind','Faulty / warranty','Fitment problem','Other'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <label class="check"><input type="checkbox" id="rt_stock" checked> Put the returned items back in stock (untick for faulty items)</label>
+  <label>Refund method<select id="rt_meth">${['Cash','Bank transfer','JazzCash','EasyPaisa','Store credit'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <div class="calc" id="rt_calc"></div></form><div class="err" id="rt_err" role="alert"></div>
+  <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save return</button></div>`,()=>{
+    const qtys=()=>{const q={};$$('#modal [data-rq]').forEach(el=>q[+el.dataset.rq]=Math.floor(+el.value||0));return q};
+    const calc=()=>{const q=qtys();const g2=o.lines.reduce((s,l,i)=>s+(liveQty(l)-(q[i]||0))*l.price,0);const newRev=Math.max(0,g2-Math.min(o.discount||0,g2));const val=o.revenue-newRev;const refund=Math.max(0,o.paid-newRev);
+      $('#rt_calc').innerHTML=`<span>Value returned <b>${rs(val)}</b></span><span>New order total <b>${rs(newRev)}</b></span><span>Refund to customer <b>${rs(refund)}</b></span>`};
+    $$('#modal [data-rq]').forEach(el=>el.oninput=calc);$('#rt_reason').onchange=()=>{$('#rt_stock').checked=$('#rt_reason').value!=='Faulty / warranty'};calc();
+    $('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{const q=qtys();if(!Object.values(q).some(n=>n>0))return $('#rt_err').textContent='Enter how many came back.';
+      for(const x of L)if((q[x.i]||0)>x.max||(q[x.i]||0)<0)return $('#rt_err').textContent=`You can return at most ${x.max} of ${x.l.desc}.`;
+      const refund=returnItems(o,q,$('#rt_reason').value,$('#rt_stock').checked,$('#rt_meth').value);closeModal();render();openOrder(o.id);toast(`Return saved${refund?`, refund ${rs(refund)}`:''}.`)};
+  });
+}
+
+/* ================= deliveries: courier pays COD ================= */
+function modalCourierPaid(courier){
+  const O=orders.filter(o=>o.payStatus==='With courier'&&o.delivery&&o.delivery.courier===courier);const tot=O.reduce((s,o)=>s+dueOf(o),0);
+  openModal(`<h3>${esc(courier)} paid COD</h3><div class="note" style="margin:0">${O.length} delivered order${O.length===1?'':'s'} waiting for payment, ${rs(tot)} in total. Untick any order not in this payment.</div>
+  <form class="form" onsubmit="return false" style="grid-template-columns:1fr">${O.map(o=>`<label class="check"><input type="checkbox" data-co="${o.id}" checked> ${esc(o.customer)} · ${fds(o.date)} · <b>${rs(dueOf(o))}</b></label>`).join('')}
+  <label>Date received<input id="co_date" type="date" value="${TODAY}" max="${TODAY}"></label><div class="calc" id="co_calc"></div></form>
+  <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Mark received</button></div>`,()=>{
+    const sel=()=>$$('#modal [data-co]').length?[...$$('#modal [data-co]')].filter(x=>x.checked).map(x=>orders.find(o=>o.id===x.dataset.co)):[];
+    const calc=()=>{$('#co_calc').innerHTML=`<span>Orders <b>${sel().length}</b></span><span>Amount <b>${rs(sel().reduce((s,o)=>s+dueOf(o),0))}</b></span>`};
+    $$('#modal [data-co]').forEach(x=>x.onchange=calc);calc();$('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{const S2=sel();if(!S2.length)return closeModal();const d=$('#co_date').value||TODAY;S2.forEach(o=>addPayment(o,dueOf(o),`COD via ${courier}`,d));closeModal();toast(`${S2.length} COD payment${S2.length===1?'':'s'} recorded.`);render()};
+  });
+}
+
+/* ================= stock: adjust count, damage, reorder ================= */
+function openReorder(sku){
+  const s=SKU(sku),q=stockOf(sku);
+  const lot=[...lots].filter(l=>l.sku===sku&&ships.find(x=>x.id===l.ship)?.vendor).sort((a,b)=>a.date<b.date?1:-1)[0];
+  const vendor=lot?ships.find(x=>x.id===lot.ship).vendor:'';
+  closeDrawer();
+  modalAddStock({vendor,lines:[{sku,qty:Math.max(s.reorder*2-q,s.reorder),unit:lot?Math.round(lot.base??lot.unit):'',dot:''}]});
+}
+function modalAdjust(sku){
+  const s=SKU(sku),q=stockOf(sku),avg=skuStock(s).avg;
+  openModal(`<h3>Adjust stock count</h3><div class="note" style="margin:0">${esc(skuLabel(s))}: the system shows <b>${q}</b> in stock. Enter what you counted.</div>
+  <form class="form" onsubmit="return false"><label>Counted quantity<input id="ad_q" type="number" min="0" value="${q}" inputmode="numeric"></label>
+  <label>Reason<select id="ad_r">${['Stock count','Lost / missing','Found extra','Entry mistake'].map(x=>`<option>${x}</option>`).join('')}</select></label><div class="calc" id="ad_calc"></div></form>
+  <div class="err" id="ad_err" role="alert"></div><div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save count</button></div>`,()=>{
+    const calc=()=>{const d=(Math.floor(+$('#ad_q').value||0))-q;$('#ad_calc').innerHTML=`<span>Difference <b class="${d<0?'neg':''}">${d>0?'+':''}${d}</b></span><span>Value <b class="${d<0?'neg':''}">${rs(d*avg)}</b></span>`};
+    $('#ad_q').oninput=calc;calc();$('#ad_q').select();$('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{const n=Math.floor(+$('#ad_q').value);if(!(n>=0))return $('#ad_err').textContent='Enter the counted quantity.';const d=n-q,r=$('#ad_r').value;if(!d)return closeModal();
+      if(d<0){const t=take(sku,-d,TODAY,'ADJ','adjust',r);claims.push({id:nid('CL'),date:TODAY,order:null,sku,cat:s.cat,qty:-d,cost:t.cost,reason:`Stock count – ${r}`,customer:'—',supplierCredit:0})}
+      else{const id=`ADJ-${TODAY.replace(/-/g,'')}-${ships.filter(x=>x.type==='Adjustment').length+1}`;const lot={id:`${id}/${sku}`,ship:id,sku,qty:d,used:0,unit:avg,base:avg,date:TODAY,dot:null};lots.push(lot);ships.push({id,supplier:'Stock count adjustment',origin:'—',type:'Adjustment',arrived:TODAY,label:`Count +${d} ${skuLabel(s)}`,lines:[lot.id],costs:{},total:0})}
+      closeModal();render();openSku(sku);toast(`Stock updated to ${n}.`)};
+  });
+}
+function modalDamage(sku){
+  const s=SKU(sku),q=stockOf(sku);
+  openModal(`<h3>Record damage or claim</h3><div class="note" style="margin:0">${esc(skuLabel(s))}: ${q} in stock. Damaged items leave stock and their cost is written off.</div>
+  <form class="form" onsubmit="return false"><label>Quantity<input id="dm_q" type="number" min="1" max="${q}" value="1" inputmode="numeric"></label>
+  <label>Reason<select id="dm_r">${['Damaged in store','Warranty – sidewall bulge','Manufacturing defect','Courier damage','Expired / too old','Other'].map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <label>Supplier credit (Rs)<input id="dm_c" type="number" min="0" value="0" inputmode="decimal"><span class="hint">If the vendor gives money back</span></label><label>Note<input id="dm_n" placeholder="optional"></label><div class="calc" id="dm_calc"></div></form>
+  <div class="err" id="dm_err" role="alert"></div><div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Write off</button></div>`,()=>{
+    const calc=()=>{const n=Math.floor(+$('#dm_q').value||0);const c=fifoCost(sku,Math.min(n,q));$('#dm_calc').innerHTML=`<span>Cost of items <b>${rs(c)}</b></span><span>Loss after credit <b class="neg">${rs(Math.max(0,c-(+$('#dm_c').value||0)))}</b></span>`};
+    $('#dm_q').oninput=calc;$('#dm_c').oninput=calc;calc();$('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{const n=Math.floor(+$('#dm_q').value||0);if(n<1||n>q)return $('#dm_err').textContent=`Enter a quantity from 1 to ${q}.`;
+      const t=take(sku,n,TODAY,'DMG','damage',$('#dm_r').value);claims.push({id:nid('CL'),date:TODAY,order:null,sku,cat:s.cat,qty:n,cost:t.cost,reason:$('#dm_r').value+($('#dm_n').value.trim()?` – ${$('#dm_n').value.trim()}`:''),customer:'—',supplierCredit:Math.min(t.cost,+$('#dm_c').value||0)});
+      closeModal();render();openSku(sku);toast(`${n} written off.`)};
+  });
+}
+function openSku(id){
+  const s=SKU(id),st=skuStock(s);
+  const L=lots.filter(l=>l.sku===id&&lotLeft(l)>0).sort((a,b)=>a.date<b.date?-1:1);
+  const mv=moves.filter(m=>m.sku===id&&inR(m.date));const sold=mv.filter(m=>m.kind==='sale'||m.kind==='return').reduce((a,m)=>a+m.qty,0);
+  let rev=0;orders.forEach(o=>{if(!o.revenue||!inR(o.date))return;o.lines.forEach(l=>{if(l.sku===id)rev+=liveQty(l)*l.price})});const cost=mv.filter(m=>m.kind==='sale'||m.kind==='return').reduce((a,m)=>a+m.cost,0);
+  const cl=claims.filter(c=>c.sku===id&&inR(c.date));
+  showDrawer(`<div class="d-head"><h3>${esc(skuLabel(s))}</h3><button class="btn sm" style="margin-left:auto" id="dClose">Close</button></div>
+  <div class="d-actions"><button class="btn pri" id="kReorder">Reorder</button><button class="btn" id="kAdjust">Adjust count</button><button class="btn" id="kDamage" ${st.qty?'':'disabled'}>Record damage</button></div>
+  <dl class="kv"><dt>Product</dt><dd>${esc(s.brand)} ${esc(s.name)}</dd><dt>Size</dt><dd>${esc(s.size)} ${s.spec?`<span class="muted">· ${esc(s.spec)}</span>`:''}</dd><dt>SKU</dt><dd>${s.sku}</dd>${s.fits.length?`<dt>Fits</dt><dd>${s.fits.map(f=>`<span class="tag">${esc(f)}</span>`).join('')}</dd>`:''}<dt>Price</dt><dd>${rs(s.price)}${s.cat==='Rims'?' per set':''}</dd><dt>Reorder at</dt><dd>${s.reorder}</dd></dl>
+  <div class="stats"><div class="stat"><div class="l">In stock</div><div class="v ${st.qty<s.reorder?'neg':''}">${st.qty}</div></div><div class="stat"><div class="l">Stock value</div><div class="v">${rsK(st.val)}</div></div><div class="stat"><div class="l">Sold (${periodName()})</div><div class="v">${sold}</div></div><div class="stat"><div class="l">Profit on those</div><div class="v">${rsK(rev-cost)}</div></div></div>
+  <h4>Stock batches <span class="muted" style="font-weight:400">(oldest is sold first)</span></h4>
+  <table class="rt"><thead><tr><th>Vendor</th><th>Received</th>${s.cat==='Tyres'?'<th>DOT</th>':''}<th class="n">Left</th><th class="n">Cost / unit</th></tr></thead><tbody>${L.map(l=>`<tr>${td('',esc((ships.find(x=>x.id===l.ship)||{}).supplier||'–'),'t')}${td('Received',l.date>TODAY?'Arriving '+fds(l.date):fds(l.date))}${s.cat==='Tyres'?td('DOT',agePill(l.dot)):''}${td('Left',`<b>${lotLeft(l)}</b>`,'n')}${td('Cost / unit',rs(l.unit),'n')}</tr>`).join('')||emptyRow(5,'Out of stock.','<button class="btn sm pri" data-reorder="'+id+'">Reorder</button>')}</tbody></table>
+  ${cl.length?`<h4>Damage, claims &amp; count losses</h4><table class="rt"><tbody>${cl.map(c=>`<tr>${td('',`${fds(c.date)} · ${esc(c.reason)}`,'t')}${td('Qty',c.qty,'n')}${td('Cost',rs(claimCost(c)),'n neg')}</tr>`).join('')}</tbody></table>`:''}`);
+  $('#kReorder').onclick=()=>openReorder(id);$('#kAdjust').onclick=()=>modalAdjust(id);const kd=$('#kDamage');if(kd&&st.qty)kd.onclick=()=>modalDamage(id);
+}
+
+/* ================= expenses: add, edit, delete ================= */
+const EXP_CATS=['Rent','Salaries','Utilities','Fuel & generator','Marketing','Packaging','Repairs','Misc'];
+function modalExpense(editId){
+  const e=editId?expenses.find(x=>x.id===editId):null;
+  openModal(`<h3>${e?'Edit expense':'Record expense'}</h3><form class="form" onsubmit="return false">
+  <label>Category<select id="e_cat">${EXP_CATS.map(x=>`<option ${e&&e.cat===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label>Amount (Rs)<input id="e_amt" type="number" min="1" step="100" value="${e?e.amount:''}" inputmode="decimal" placeholder="e.g. 25000"></label>
+  <label>Date<input id="e_date" type="date" value="${e?e.date:TODAY}" max="${TODAY}"></label>
+  <label>Method<select id="e_meth">${['Cash','Bank transfer','Card','JazzCash'].map(x=>`<option ${e&&e.method===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="full">Description<input id="e_desc" value="${esc(e?e.desc:'')}" placeholder="e.g. Tyre changer machine repair"></label></form><div class="err" id="e_err" role="alert"></div>
+  <div class="m-foot">${e?'<button class="btn danger-o" id="eDel" style="margin-right:auto">Delete</button>':''}<button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">${e?'Save changes':'Save expense'}</button></div>`,()=>{
+    $('#e_amt').focus();$('#mCancel').onclick=closeModal;
+    $('#mSave').onclick=()=>{const a=+$('#e_amt').value||0;if(a<=0)return $('#e_err').textContent='Enter an amount above 0.';if(!$('#e_desc').value.trim())return $('#e_err').textContent='Add a short description.';
+      const data={date:$('#e_date').value||TODAY,cat:$('#e_cat').value,desc:$('#e_desc').value.trim(),amount:a,method:$('#e_meth').value};
+      if(e)Object.assign(e,data);else expenses.push({id:nid('EX'),...data});closeModal();toast(e?'Expense updated.':'Expense recorded.');render()};
+    const d=$('#eDel');if(d)d.onclick=async()=>{const r=await confirmBox({title:'Delete this expense?',text:`${esc(e.desc)} · ${rs(e.amount)} on ${fd(e.date)}. This removes it from the profit and loss.`,ok:'Delete',danger:true});if(r){expenses.splice(expenses.indexOf(e),1);toast('Expense deleted.');render()}};
+  });
+}
+
+/* ================= backup & data ================= */
+function modalData(){
+  const last=DATA.savedAt?`${fd(new Date(DATA.savedAt.getTime()-DATA.savedAt.getTimezoneOffset()*6e4).toISOString().slice(0,10))}, ${DATA.savedAt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'not yet';
+  openModal(`<h3>Data &amp; backup</h3><div class="note" style="margin:0">Everything you enter is saved on <b>this device's browser</b>. Download a backup regularly, and restore it on another device to continue there.</div>
+  <div class="list" style="margin-top:14px"><div class="list-row"><span>Last saved<span class="sub-line">${DATA.err?'<b class="neg">Saving failed: the browser storage is full or blocked.</b>':'automatically after every change'}</span></span><b>${last}</b></div>
+  <div class="list-row"><span>Records<span class="sub-line">orders, stock batches, vendor bills, payments, expenses</span></span><b>${orders.length} · ${lots.length} · ${payments.length} · ${cpay.length} · ${expenses.length}</b></div></div>
+  <div class="d-actions" style="margin-top:16px"><button class="btn pri" id="dBackup">Download backup</button><label class="btn" for="dFile" style="cursor:pointer">Restore from backup</label><input type="file" id="dFile" accept="application/json,.json" hidden></div>
+  <div class="err" id="d_err" role="alert"></div>
+  <h4 style="margin-top:22px">Start again</h4><p class="note" style="margin:0 0 10px">Removes everything entered on this device and brings back the sample data.</p><button class="btn danger-o" id="dReset">Reset to sample data</button>
+  <div class="m-foot"><button class="btn" id="mCancel">Close</button></div>`,()=>{
+    $('#mCancel').onclick=closeModal;
+    $('#dBackup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot())],{type:'application/json'}));a.download=`tyreman-backup-${TODAY}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Backup downloaded.')};
+    $('#dFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{let d;try{d=JSON.parse(r.result)}catch(_){return $('#d_err').textContent='That file is not a Tyre Man backup.'}
+      if(!d||d.v!==1||!Array.isArray(d.orders))return $('#d_err').textContent='That file is not a Tyre Man backup.';
+      const ok=await confirmBox({title:'Restore this backup?',text:`Backup from ${d.savedAt?fd(d.savedAt.slice(0,10)):'unknown date'} with ${d.orders.length} orders. It replaces everything currently on this device.`,ok:'Restore',danger:true});
+      if(ok){applySnapshot(d);saveData();render();toast('Backup restored.')}};r.readAsText(f)};
+    $('#dReset').onclick=async()=>{const ok=await confirmBox({title:'Reset to sample data?',text:'Everything entered on this device is removed. Download a backup first if you may need it.',ok:'Reset',danger:true});if(ok){applySnapshot(JSON.parse(SAMPLE));saveData();render();toast('Sample data restored.')}};
+  });
+}
+
+/* ================= global search ================= */
+function searchAll(q){
+  const n=q.toLowerCase().replace(/[\s\/\-.]+/g,'');if(n.length<2)return[];
+  const has=t=>String(t||'').toLowerCase().replace(/[\s\/\-.]+/g,'').includes(n);
+  const R2=[];
+  const custs=new Map();orders.forEach(o=>{if(o.customer!=='Walk-in customer'&&(has(o.customer)||has(o.phone)))custs.set(o.customer,o)});
+  [...custs.values()].slice(0,5).forEach(o=>R2.push({g:'Customers',label:o.customer,sub:[o.phone!=='—'?o.phone:'',o.city].filter(Boolean).join(' · '),go:()=>openCustomer(o.customer)}));
+  orders.filter(o=>has(o.id)||has(o.customer)||has(o.phone)||has(o.car)||has(o.delivery?.cn)||o.lines.some(l=>has(l.desc))).sort((a,b)=>a.date<b.date?1:-1).slice(0,5)
+    .forEach(o=>R2.push({g:'Orders',label:`${o.customer} · ${rs(o.revenue)}`,sub:`${o.id} · ${fd(o.date)} · ${o.payStatus}`,go:()=>openOrder(o.id)}));
+  SKUS.filter(s=>has(skuLabel(s))||has(s.size)||has(s.sku)||s.fits.some(has)).slice(0,5).forEach(s=>R2.push({g:'Stock',label:skuLabel(s),sub:`${stockOf(s.sku)} in stock · ${rs(s.price)}`,go:()=>openSku(s.sku)}));
+  VENDORS.filter(v=>has(v.name)||has(v.phone)).slice(0,3).forEach(v=>R2.push({g:'Vendors',label:v.name,sub:v.city,go:()=>openVendor(v.id)}));
+  return R2;
+}
+function initSearch(){
+  const box=$('#gsearch'),inp=$('#gq'),list=$('#gres');let res=[],act=-1;
+  const draw=()=>{res=searchAll(inp.value);act=res.length?0:-1;let g='';
+    list.innerHTML=res.length?res.map((r,i)=>`${r.g!==g?`<li class="combo-grp" role="presentation">${(g=r.g)}</li>`:''}<li role="option" id="gr${i}" data-i="${i}" class="combo-opt${i===act?' act':''}"><span>${esc(r.label)}</span><small>${esc(r.sub)}</small></li>`).join(''):`<li class="combo-empty">${inp.value.trim().length<2?'Type at least 2 letters':'Nothing found. Try a name, phone, order no. or tyre size.'}</li>`;
+    list.hidden=!inp.value.trim();inp.setAttribute('aria-expanded',String(!list.hidden))};
+  const go=i=>{const r=res[i];if(!r)return;inp.value='';list.hidden=true;inp.blur();box.classList.remove('open');r.go()};
+  inp.oninput=draw;
+  inp.onkeydown=e=>{const els=[...list.querySelectorAll('.combo-opt')];
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!els.length)return;act=(act+(e.key==='ArrowDown'?1:-1)+els.length)%els.length;els.forEach((x,k)=>x.classList.toggle('act',k===act));els[act].scrollIntoView({block:'nearest'})}
+    else if(e.key==='Enter'){e.preventDefault();go(act)}else if(e.key==='Escape'){e.stopPropagation();inp.value='';list.hidden=true;inp.blur();box.classList.remove('open')}};
+  inp.onblur=()=>setTimeout(()=>{list.hidden=true;box.classList.remove('open')},150);
+  list.onmousedown=e=>e.preventDefault();list.onclick=e=>{const li=e.target.closest('[data-i]');if(li)go(+li.dataset.i)};
+  $('#bSearchM').onclick=()=>{box.classList.add('open');inp.focus()};
+  document.addEventListener('keydown',e=>{if(e.key==='/'&&!e.target.closest('input,textarea,select')&&!$('#ov').classList.contains('open')&&!document.body.classList.contains('locked')){e.preventDefault();inp.focus()}});
+}
+
 /* ================= render & events ================= */
 function render(){
+  saveData();
   const v=VIEWS.find(x=>x[0]===S.view);$('#title').textContent=v[1];
+  const fab=$('#fab');const fabMode=S.view==='inventory'||S.view==='vendors'?'stock':['dashboard','orders','customers','deliveries'].includes(S.view)?'sale':'';
+  fab.hidden=!fabMode;fab.textContent=fabMode==='stock'?'+ Add inventory':'+ New sale';fab.onclick=()=>fabMode==='stock'?modalAddStock():modalSale();
   renderNav();renderFilters();
   $('#view').innerHTML=({dashboard:vDashboard,shipments:vShipments,inventory:vInventory,orders:vOrders,deliveries:vDeliveries,ledger:vLedger,financials:vFinancials,customers:vCustomers,vendors:vVendors})[S.view]();
   bind();
@@ -1038,22 +1442,33 @@ function bind(){
   on('oc','onchange',e=>{S.ordCh=e.target.value;render()});on('op','onchange',e=>{S.ordPay=e.target.value;render()});
   on('ds','onchange',e=>{S.delSt=e.target.value;render()});on('dc','onchange',e=>{S.delCo=e.target.value;render()});
   on('lt','onchange',e=>{S.ledType=e.target.value;render()});
-  on('bCsv','onclick',async()=>{const L=filteredLedger();const rows=[['Date','Ref','Type','Name','Details','In','Out','Status'],...L.map(l=>[l.date,l.ref,l.type,l.party,l.desc,Math.round(l.in),Math.round(l.out),l.status])];
-    const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
-    try{await navigator.clipboard.writeText(csv);toast(`${L.length} rows copied. Paste into Excel.`)}catch(_){toast('Copy was blocked by the browser.')}});
+  on('bCsv','onclick',()=>{const L=filteredLedger();downloadCSV(`tyreman-transactions-${TODAY}.csv`,[['Date','Ref','Type','Name','Details','In','Out','Status'],...L.map(l=>[l.date,l.ref,l.type,l.party,l.desc,Math.round(l.in),Math.round(l.out),l.status])])});
+  on('bDlOrd','onclick',()=>downloadCSV(`tyreman-orders-${TODAY}.csv`,[['Date','Order','Channel','Customer','Phone','City','Car','Items','Discount','Total','Paid','Due','Payment','Status'],...filteredOrders().map(o=>[o.date,o.id,o.channel,o.customer,o.phone,o.city,o.car,o.lines.map(l=>`${liveQty(l)}x ${l.desc}`).join('; '),o.discount||0,Math.round(o.revenue),Math.round(o.paid),dueOf(o),o.payStatus,o.status])]));
+  on('bDlInv','onclick',()=>downloadCSV(`tyreman-stock-${TODAY}.csv`,[['Category','SKU','Brand','Item','Size','In stock','Reorder at','Avg cost','Price','Stock value'],...SKUS.map(s=>{const k=skuStock(s);return[s.cat,s.sku,s.brand,s.name,s.size,k.qty,s.reorder,Math.round(k.avg),s.price,Math.round(k.val)]})]));
+  on('bDlPL','onclick',()=>{const {D,T}=fin();const rowsPL=[['Line',...CATS,'Total'],...[['Sales','rev'],['Cost of goods','cogs'],['Gross profit','gp'],['Delivery & courier','deliv'],['Claims, damage & stock losses','claims'],['Running costs','opex'],['Net profit','net']].map(([l,k])=>[l,...CATS.map(c=>Math.round(D[c][k])),Math.round(T[k])])];downloadCSV(`tyreman-profit-loss-${S.from}-to-${S.to}.csv`,rowsPL)});
+  on('bPrint','onclick',()=>printNow('print-page'));
 }
 document.addEventListener('click',e=>{
+  const rb=e.target.closest('[data-reorder]');if(rb){e.stopPropagation();openReorder(rb.dataset.reorder);return}
+  const cc=e.target.closest('[data-codco]');if(cc){modalCourierPaid(cc.dataset.codco);return}
+  const ns=e.target.closest('[data-newsale]');if(ns){modalSale();return}
+  const cl=e.target.closest('[data-clear]');if(cl){const v=cl.dataset.clear;if(v==='orders'){S.ordQ='';S.ordCh='All';S.ordPay='All';S.cat='All'}if(v==='deliveries'){S.delQ='';S.delSt='All';S.delCo='All'}if(v==='ledger'){S.ledQ='';S.ledType='All';S.cat='All'}if(v==='customers')S.custQ='';if(v==='inventory'){S.invQ='';S.invBrand='All'}S.period='all';S.from=START;S.to=TODAY;render();return}
+  const tdy=e.target.closest('[data-today]');if(tdy){const k=tdy.dataset.today;if(k==='sales'||k==='money'){S.period='custom';S.from=TODAY;S.to=TODAY;S.ledType=k==='money'?'Payment':'All'}if(k==='send'){S.delSt='Packed'}}
+  const ex=e.target.closest('[data-exp]');if(ex){modalExpense(ex.dataset.exp);return}
   const o=e.target.closest('[data-order]');if(o){openOrder(o.dataset.order);return}
   const vn=e.target.closest('[data-vendor]');if(vn){e.preventDefault();openVendor(vn.dataset.vendor);return}
   const s=e.target.closest('[data-sku]');if(s){openSku(s.dataset.sku);return}
   const g=e.target.closest('[data-goship]');if(g){S.ship=g.dataset.goship;closeDrawer();if(S.view==='shipments')render();else location.hash='shipments';return}
-  const c=e.target.closest('[data-cust]');if(c){S.ordQ=c.dataset.cust;S.ordCh='All';S.ordPay='All';location.hash='orders';return}
+  const c=e.target.closest('[data-cust]');if(c){e.preventDefault();openCustomer(c.dataset.cust);return}
   if(e.target.id==='ov')closeModal();
   if(e.target.id==='sheet')$('#sheet').classList.remove('open');
   if(e.target.closest('#sheet a'))$('#sheet').classList.remove('open');
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){closeModal();closeDrawer();$('#sheet').classList.remove('open')}
+  if(e.key==='Tab'){const box=$('#ov').classList.contains('open')?$('#modal'):$('#drawer').classList.contains('open')?$('#drawer'):$('#sheet').classList.contains('open')?$('#sheetIn'):null;
+    if(box){const f=[...box.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea,[tabindex="0"]')].filter(x=>x.offsetParent!==null);
+      if(f.length){const first=f[0],last=f[f.length-1];if(!box.contains(document.activeElement)){e.preventDefault();first.focus()}else if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}}}
+  if(e.key==='Escape'){if($('#ov').classList.contains('open'))closeModal();else if($('#drawer').classList.contains('open'))closeDrawer();$('#sheet').classList.remove('open')}
   if(e.key==='Enter'&&e.target.matches('tr[tabindex]'))e.target.click();
 });
 const tip=$('#tip');
@@ -1110,6 +1525,6 @@ $('#loginForm').onsubmit=async e=>{
   try{($('#lgKeep').checked?localStorage:sessionStorage).setItem(SESSION_KEY,JSON.stringify(sess))}catch(_){}
   startApp(sess);
 };
-$('#bSignOut').onclick=signOut;
+$('#bSignOut').onclick=signOut;$('#bData').onclick=modalData;initSearch();
 applyBrand();
 {const sess=getSession();if(sess)startApp(sess);else $('#lgUser').focus()}

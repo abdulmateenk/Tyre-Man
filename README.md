@@ -2,7 +2,32 @@
 
 Front-end prototype of an ERP for **Tyre Man (Online Enterprises)**, Karachi: tyres, rims, oils and parts, from vendor purchase to sale, delivery and profit.
 
-> **Status: approved prototype (v1.0, Nov 2026).** It runs entirely in the browser with a small built-in review data set: 10 orders (Oct–Nov 2026), 9 products, 3 vendors, in PKR. Nothing is saved to a server: anything you enter resets when the page reloads. The next step is the live build (database, logins, backups).
+> **Status: prototype v1.1 (Nov 2026).** It runs entirely in the browser. It starts with a small sample data set (10 orders, Oct–Nov 2026, 9 products, 3 vendors, in PKR). Everything you enter is **saved in that browser** and survives a reload. Use **Data & backup** to download a backup, restore it on another device, or reset to the sample. There is no server yet: data isn't shared between devices or users. The next step is the live build (database, staff accounts, Instagram inbox, backups).
+
+## What you can do
+
+- **Sell:**
+  - A sale can have several items, a fitting / labour charge with the labour name, and a discount.
+  - Pick an existing customer or dealer, or add a new one with phone and city.
+  - Record what was paid now; the rest stays owed.
+- **Invoice:** print it, or send it on WhatsApp to the customer's number.
+- **After the sale:**
+  - Mark online orders dispatched or delivered, or returned by the courier.
+  - Mark COD received, one order at a time or a whole courier payment at once.
+  - Record customer and dealer payments.
+  - Return items (back to stock or written off), void a wrong order with a reason, or edit customer details.
+- **Stock:**
+  - Add inventory from a vendor; the cost posts to the vendor ledger.
+  - Reorder straight from low-stock alerts.
+  - Adjust a stock count, or record damage and claims with any supplier credit.
+- **Money:**
+  - Every sale, payment, refund, purchase, delivery charge, expense and write-off is in Transactions.
+  - Expenses can be edited or deleted.
+  - Profit and loss can be compared with the previous period, printed, or downloaded for Excel.
+- **Find things fast:**
+  - The search box in the top bar finds customers, phones, orders, tyre sizes, cars and vendors. Press `/` to jump to it.
+  - The dashboard shows a "Today" strip.
+  - On phones there is a floating **+ New sale** button.
 
 ## Open it
 
