@@ -6,10 +6,43 @@ Front-end prototype of an ERP for **Tyre Man (Online Enterprises)**, Karachi: ty
 
 ## Open it
 
-No install or build step. Either:
+No install needed. Either:
 
 - double-click `index.html`, or
 - serve the folder, e.g. `npx serve .` or `python -m http.server`, and open the address it prints.
+
+## Sign-in and the password environment variable
+
+The ERP opens on a sign-in screen. Accounts come from `js/config.js`, which is **generated from environment variables** and never committed (it's in `.gitignore`).
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `ERP_PASSWORD` | yes (or the hash below) | The sign-in password. Only its SHA-256 hash is written to `js/config.js`. |
+| `ERP_PASSWORD_HASH` | alternative | A SHA-256 hex hash, if you'd rather not pass the password itself. |
+| `ERP_USERNAME` | no | Sign-in name. Default `admin`. |
+| `ERP_DISPLAY_NAME` | no | Name shown after sign-in. Default `Owner`. |
+
+**Locally:**
+
+```bash
+ERP_PASSWORD='choose-a-strong-password' node scripts/build-config.mjs
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:ERP_PASSWORD='choose-a-strong-password'; node scripts/build-config.mjs
+```
+
+**On GitHub Pages:** `.github/workflows/pages.yml` runs the same script on every push to `main`.
+1. Add `ERP_PASSWORD` (and optionally `ERP_USERNAME`) under **Settings → Secrets and variables → Actions**.
+2. Set **Settings → Pages → Source** to **GitHub Actions**.
+
+**Other hosts (Netlify, Vercel, Cloudflare Pages):** set the same variables in the host's dashboard, and set the build command to `node scripts/build-config.mjs` with the output folder `.` (the project root).
+
+If no `js/config.js` exists (plain local preview), a demo account is used: `admin` / `tyreman2026`. This demo account turns off as soon as a config is generated.
+
+> **Limits of this prototype sign-in:** it runs in the browser, so it keeps casual visitors out but can't stop someone who reads the page source. Don't put real customer or financial data behind it. The live build moves accounts, password hashing and sessions to the server.
 
 Works on desktop and phones. Under 760 px wide it switches to a mobile layout with a bottom tab bar, and tables become cards.
 
@@ -33,10 +66,13 @@ Works on desktop and phones. Under 760 px wide it switches to a mobile layout wi
 ## Files
 
 ```
-index.html               page shell
-css/styles.css           all styles (Inter font, light/dark themes, mobile layout)
-js/app.js                sample data, calculations, screens, forms
-assets/tyreman-logo.png  logo, also the default brand logo
+index.html                      page shell and sign-in screen
+css/styles.css                  all styles (Inter font, light/dark themes, mobile layout)
+js/app.js                       sample data, calculations, screens, forms, sign-in
+js/config.js                    generated from environment variables (not committed)
+scripts/build-config.mjs        writes js/config.js from ERP_* variables
+.github/workflows/pages.yml     deploys to GitHub Pages using repository secrets
+assets/tyreman-logo.png         logo, also the default brand logo
 ```
 
 ### Where things are in `js/app.js`

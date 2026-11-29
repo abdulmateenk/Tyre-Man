@@ -59,7 +59,7 @@ button{font-family:var(--font)}
 .nav a:hover{background:var(--rail-hover);color:var(--rail-hi)}
 .nav a.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .nav a svg{width:19px;height:19px;flex:none}
-.brand-btn{margin-top:auto;margin-bottom:12px;display:flex;align-items:center;gap:10px;border:1px solid var(--rail-line);background:none;color:var(--rail-hi);font:600 14px var(--font);padding:10px 12px;border-radius:8px;cursor:pointer}
+.brand-btn{margin-bottom:12px;display:flex;align-items:center;gap:10px;border:1px solid var(--rail-line);background:none;color:var(--rail-hi);font:600 14px var(--font);padding:10px 12px;border-radius:8px;cursor:pointer}
 .brand-btn:hover{background:var(--rail-hover)}
 .brand-btn .swatch{width:18px;height:18px;border-radius:5px;background:var(--accent);flex:none;box-shadow:0 0 0 2px var(--rail-hi)}
 .rail-foot{font-size:12.5px;color:var(--rail-mute);padding:14px 12px 0;border-top:1px solid var(--rail-line);line-height:1.6}
@@ -220,6 +220,29 @@ tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0;paddin
 .choice button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 14px;font:500 14px var(--font);cursor:pointer}
 .choice button.on{border-color:var(--accent-mark);background:var(--accent-soft);font-weight:600}
 
+/* sign-in */
+body.locked .app,body.locked .bnav{display:none}
+.login{display:none;min-height:100%;align-items:center;justify-content:center;padding:24px 16px;background:radial-gradient(1200px 600px at 50% -10%,color-mix(in srgb,var(--accent) 22%,var(--bg)),var(--bg))}
+body.locked .login{display:flex}
+.login-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:14px;padding:28px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 50px #0000001a}
+.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.login-brand .brand-mark{width:56px;height:56px}
+.login-brand b{display:block;font-size:17px}
+.login-brand small{color:var(--ink-3);font-size:13px}
+.login h1{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.login-sub{margin:-8px 0 4px;color:var(--ink-3);font-size:14.5px}
+.login label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--ink-2)}
+.login input{height:46px;font-size:16px;width:100%}
+.pw{position:relative;display:block}
+.pw input{padding-right:70px}
+.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--accent-text);font:600 14px var(--font);padding:8px;cursor:pointer}
+.login .login-check{flex-direction:row;align-items:center;gap:8px;font-weight:500}
+.login .login-check input{width:18px;height:18px}
+.login .err{margin:0;min-height:0}
+.login .btn{height:48px;font-size:16px;width:100%}
+.login .btn:disabled{opacity:.6;cursor:wait}
+.login-note{margin:2px 0 0;font-size:12.5px;color:var(--ink-3);text-align:center}
+.signout{margin-top:0}
 /* quick actions */
 .quick{flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px}
 .quick-search{flex:1;min-width:260px;display:flex;align-items:center;gap:10px;background:var(--surface-2);border-radius:10px;padding:0 14px;border:1px solid transparent}
@@ -307,3 +330,5 @@ tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0;paddin
 }
 @media (max-width:760px){.a-line{grid-template-columns:1fr 1fr!important}.a-line label:first-child{grid-column:1/-1}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#bBrand{margin-top:auto}
