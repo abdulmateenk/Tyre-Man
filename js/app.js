@@ -74,6 +74,8 @@ const SKUS=[
  {sku:'PRT-NUTS-20',cat:'Oils & Parts',brand:'Tyre Man',name:'Chrome lug nuts (20 pcs)',size:'Set of 20',spec:'M12×1.5',fits:[],cost:3200,price:5000,w:3,reorder:15},
  {sku:'PRT-HUBRING',cat:'Oils & Parts',brand:'Tyre Man',name:'Hub-centric rings (set of 4)',size:'Set of 4',spec:'',fits:[],cost:1200,price:2500,w:3,reorder:20},
 ];
+// review data set: smaller volumes, so reorder levels are scaled down too
+SKUS.forEach(s=>s.reorder=Math.max(2,Math.round(s.reorder*.5)));
 const SKU=id=>SKUS.find(s=>s.sku===id);
 const skuName=s=>s.cat==='Tyres'?`${s.brand} ${s.size}`:s.cat==='Rims'?`${s.brand} ${s.name}`:`${s.brand} ${s.name}`;
 const SERVICES={fit:{desc:'Fitting & balancing',price:600},align:{desc:'Wheel alignment',price:2500},n2:{desc:'Nitrogen fill',price:400},oil:{desc:'Oil change labour',price:800},rimfit:{desc:'Rim fitting & balancing',price:3000}};
@@ -146,9 +148,9 @@ function split(filter,total,dotMonths){const L=SKUS.filter(filter);const W=L.red
 (function(){
   const items=[];
   SKUS.forEach(s=>{
-    if(s.cat==='Tyres'){const q=Math.round(s.w*rand(9,13)/2)*2;items.push([s.sku,Math.round(q*.75),dotFor('2026-07-25',rand(7,14))]);if(R()<.45)items.push([s.sku,Math.max(4,Math.round(q*.25/2)*2),dotFor('2026-07-25',rand(24,34))])}
-    else if(s.cat==='Rims')items.push([s.sku,Math.round(s.w*rand(2,3)),null]);
-    else items.push([s.sku,Math.round(s.w*rand(8,12)),null]);
+    if(s.cat==='Tyres'){const q=Math.round(s.w*rand(3.5,5)/2)*2;items.push([s.sku,Math.round(q*.75),dotFor('2026-07-25',rand(7,14))]);if(R()<.45)items.push([s.sku,Math.max(4,Math.round(q*.25/2)*2),dotFor('2026-07-25',rand(24,34))])}
+    else if(s.cat==='Rims')items.push([s.sku,Math.max(1,Math.round(s.w*rand(.8,1.2))),null]);
+    else items.push([s.sku,Math.round(s.w*rand(3,5)),null]);
   });
   // merge duplicates into separate lots with suffix
   const sh={id:'OPEN-2607',supplier:'Opening balance',origin:'Warehouse count',type:'Opening',arrived:'2026-07-25',label:'Opening stock (count on 25 Jul)',lines:[],costs:{}};
@@ -201,7 +203,7 @@ function genDealer(date){
   const [name,city]=pick(DEALERS);const ref=`SO-${seq.SO}`;const lines=[];
   const n=ri(2,4);const pool=SKUS.filter(s=>s.cat==='Tyres'&&s.brand!=='BFGoodrich'||s.sku==='BFG-KO3-2656517');
   const chosen=new Set();while(chosen.size<n)chosen.add(wpick(pool.map(s=>[s,s.w])));
-  chosen.forEach(s=>{const q=ri(2,8)*4;const stock=stockOf(s.sku,date);const qq=Math.min(q,Math.floor(Math.max(0,stock-8)/4)*4);if(qq<4)return;const t=take(s.sku,qq,date,ref,'sale');if(!t)return;const price=Math.round(s.cost*rand(1.12,1.16)/100)*100;lines.push({sku:s.sku,cat:'Tyres',desc:`${skuName(s)} ${s.name}`,qty:qq,price,cost:t.cost,used:t.used})});
+  chosen.forEach(s=>{const q=ri(1,4)*4;const stock=stockOf(s.sku,date);const qq=Math.min(q,Math.floor(Math.max(0,stock-8)/4)*4);if(qq<4)return;const t=take(s.sku,qq,date,ref,'sale');if(!t)return;const price=Math.round(s.cost*rand(1.12,1.16)/100)*100;lines.push({sku:s.sku,cat:'Tyres',desc:`${skuName(s)} ${s.name}`,qty:qq,price,cost:t.cost,used:t.used})});
   if(!lines.length)return null;
   return buildOrder({date,channel:'Dealer',customer:name,phone:phone(),city,car:'—',lines,staff:'Sales – Faraz',dealer:true});
 }
@@ -221,19 +223,19 @@ const claims=[];
   const oils=k=>SKUS.filter(s=>s.sku.startsWith('OIL')).map(s=>[s.sku,Math.round(s.w*k),null]);
   const parts=k=>SKUS.filter(s=>s.sku.startsWith('PRT')).map(s=>[s.sku,Math.round(s.w*k),null]);
   const plan=[
-    {date:'2026-08-18',fn:()=>addShipment({id:'CNT-2608-LL',vendor:'V-01',origin:'Qingdao, China',type:'Import',arrived:'2026-08-18',label:'Linglong container (40ft)',items:split(s=>s.brand==='Linglong',1500,rand(3,5))})},
-    {date:'2026-08-26',fn:()=>addShipment({id:'LOC-2608-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-08-26',label:'Engine oil restock',items:oils(14)})},
-    {date:'2026-08-27',fn:()=>addShipment({id:'LOC-2608-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-08-27',label:'Valves, locks & fitting parts',items:parts(14)})},
-    {date:'2026-09-10',fn:()=>addShipment({id:'CNT-2609-TC',vendor:'V-03',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-09-10',label:'Tercelo container (20ft)',items:split(s=>s.brand==='Tercelo',700,rand(2,4))})},
-    {date:'2026-09-22',fn:()=>addShipment({id:'CNT-2609-RIM',vendor:'V-04',origin:'Nansha, China',type:'Import',arrived:'2026-09-22',dutyRate:.48,label:'Alloy rims consignment',items:SKUS.filter(s=>s.cat==='Rims').map(s=>[s.sku,Math.round(s.w*6),null])})},
-    {date:'2026-09-28',fn:()=>addShipment({id:'LOC-2609-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-09-28',label:'Engine oil restock',items:oils(14)})},
-    {date:'2026-09-29',fn:()=>addShipment({id:'LOC-2609-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-09-29',label:'Valves, locks & fitting parts',items:parts(14)})},
-    {date:'2026-10-06',fn:()=>addShipment({id:'CNT-2610-BFG',vendor:'V-02',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-10-06',label:'BFGoodrich container (20ft)',items:split(s=>s.brand==='BFGoodrich',460,rand(2,4))})},
-    {date:'2026-10-29',fn:()=>addShipment({id:'LOC-2610-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-10-29',label:'Engine oil restock',items:oils(12)})},
-    {date:'2026-10-30',fn:()=>addShipment({id:'LOC-2610-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-10-30',label:'Valves, locks & fitting parts',items:parts(12)})},
-    {date:'2026-11-08',fn:()=>addShipment({id:'CNT-2611-LL',vendor:'V-01',origin:'Qingdao, China',type:'Import',arrived:'2026-11-08',label:'Linglong restock, 2026 production',items:split(s=>s.brand==='Linglong',1700,rand(1,2))})},
-    {date:'2026-11-24',fn:()=>addShipment({id:'LOC-2611-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-11-24',label:'Engine oil restock',items:oils(10)})},
-    {date:'2026-11-25',fn:()=>addShipment({id:'LOC-2611-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-11-25',label:'Valves, locks & fitting parts',items:parts(10)})},
+    {date:'2026-08-18',fn:()=>addShipment({id:'CNT-2608-LL',vendor:'V-01',origin:'Qingdao, China',type:'Import',arrived:'2026-08-18',label:'Linglong container (40ft)',items:split(s=>s.brand==='Linglong',560,rand(3,5))})},
+    {date:'2026-08-26',fn:()=>addShipment({id:'LOC-2608-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-08-26',label:'Engine oil restock',items:oils(2)})},
+    {date:'2026-08-27',fn:()=>addShipment({id:'LOC-2608-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-08-27',label:'Valves, locks & fitting parts',items:parts(3)})},
+    {date:'2026-09-10',fn:()=>addShipment({id:'CNT-2609-TC',vendor:'V-03',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-09-10',label:'Tercelo container (20ft)',items:split(s=>s.brand==='Tercelo',200,rand(2,4))})},
+    {date:'2026-09-22',fn:()=>addShipment({id:'CNT-2609-RIM',vendor:'V-04',origin:'Nansha, China',type:'Import',arrived:'2026-09-22',dutyRate:.48,label:'Alloy rims consignment',items:SKUS.filter(s=>s.cat==='Rims').map(s=>[s.sku,Math.round(s.w*2.2),null])})},
+    {date:'2026-09-28',fn:()=>addShipment({id:'LOC-2609-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-09-28',label:'Engine oil restock',items:oils(2)})},
+    {date:'2026-09-29',fn:()=>addShipment({id:'LOC-2609-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-09-29',label:'Valves, locks & fitting parts',items:parts(3)})},
+    {date:'2026-10-06',fn:()=>addShipment({id:'CNT-2610-BFG',vendor:'V-02',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-10-06',label:'BFGoodrich container (20ft)',items:split(s=>s.brand==='BFGoodrich',110,rand(2,4))})},
+    {date:'2026-10-29',fn:()=>addShipment({id:'LOC-2610-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-10-29',label:'Engine oil restock',items:oils(2)})},
+    {date:'2026-10-30',fn:()=>addShipment({id:'LOC-2610-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-10-30',label:'Valves, locks & fitting parts',items:parts(2)})},
+    {date:'2026-11-08',fn:()=>addShipment({id:'CNT-2611-LL',vendor:'V-01',origin:'Qingdao, China',type:'Import',arrived:'2026-11-08',label:'Linglong restock, 2026 production',items:split(s=>s.brand==='Linglong',300,rand(1,2))})},
+    {date:'2026-11-24',fn:()=>addShipment({id:'LOC-2611-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-11-24',label:'Engine oil restock',items:oils(2)})},
+    {date:'2026-11-25',fn:()=>addShipment({id:'LOC-2611-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-11-25',label:'Valves, locks & fitting parts',items:parts(2)})},
   ];
   let d=START;
   while(d<=TODAY){
@@ -250,20 +252,22 @@ const claims=[];
     if(dom===25)expenses.push({id:nid('EX'),date:d,cat:'Packaging',desc:'Tyre wrapping, cartons & labels',amount:ri(60,110)*500,method:'Cash'});
     if(d==='2026-10-18')expenses.push({id:nid('EX'),date:d,cat:'Marketing',desc:'Drift Fest 4.0 sponsorship',amount:900000,method:'Bank transfer'});
     if(dom===10||dom===26)expenses.push({id:nid('EX'),date:d,cat:'Misc',desc:pick(['Staff meals & tea','Tyre changer machine service','Bank charges','Stationery & printing']),amount:ri(15,60)*500,method:'Cash'});
-    const shopN=dow===0?ri(1,3):ri(3,7),onN=ri(2,5);
+    const shopN=dow===0?ri(0,1):ri(1,2),onN=ri(0,2);
     for(let i=0;i<shopN;i++)genRetail(d,'Shop');
     for(let i=0;i<onN;i++)genRetail(d,'Online');
-    if(dow!==0&&R()<.32)genDealer(d);
-    if(R()<.22)genClaim(d);
+    if(dow!==0&&R()<.1)genDealer(d);
+    if(R()<.07)genClaim(d);
     d=addDays(d,1);
   }
+  // review data set: running costs scaled to the smaller sales volume
+  expenses.forEach(e=>e.amount=Math.round(e.amount*.24/500)*500);
   // in-transit shipment, not yet arrived
-  const it=addShipment({id:'CNT-2612-TC',vendor:'V-03',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-12-07',label:'Tercelo container (20ft), on the water',items:split(s=>s.brand==='Tercelo',600,1)});
+  const it=addShipment({id:'CNT-2612-TC',vendor:'V-03',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-12-07',label:'Tercelo container (20ft), on the water',items:split(s=>s.brand==='Tercelo',220,1)});
   payments.filter(p=>p.ship==='CNT-2612-TC').forEach(p=>{if(p.date>TODAY){p.paid=0}});
   // supplier credit on the November Linglong invoice: half unpaid
   payments.filter(p=>p.ship==='CNT-2611-LL'&&p.comp.startsWith('Supplier')).forEach(p=>p.paid=Math.round(p.amount*.3));
   payments.filter(p=>p.ship==='LOC-2611-OIL'&&p.comp.startsWith('Supplier')).forEach(p=>p.paid=0);
-  payments.filter(p=>p.paid>0&&p.date<=TODAY).forEach(p=>vpay.push({id:`VP-${String(vpSeq++).padStart(4,'0')}`,vendor:p.vendor,date:p.date,amount:p.paid,method:p.vendor==='V-08'?'PSID (bank)':p.vendor==='V-10'?'Cash':'Bank transfer',note:`${p.comp} – ${p.ship}`}));
+  payments.filter(p=>p.paid>0&&p.date<=TODAY).forEach(p=>vpay.push({id:`VP-${String(vpSeq++).padStart(4,'0')}`,vendor:p.vendor,date:p.date,amount:p.paid,method:p.vendor==='V-08'?'PSID (bank)':p.vendor==='V-10'?'Cash':'Bank transfer',note:''}));
 })();
 
 /* ================= state ================= */
@@ -538,8 +542,8 @@ function vOrders(){
     <select id="op" aria-label="Payment"><option value="All">All payments</option>${['Paid','Partial','Unpaid','With courier','Not collected','Returned'].map(c=>`<option ${S.ordPay===c?'selected':''}>${c}</option>`).join('')}</select>
     <div class="r"><button class="btn pri" id="bSale">+ New sale</button></div></div>
   <div class="summary"><span>Orders <b>${O.length}</b></span><span>Billed <b>${rs(tot)}</b></span><span>Received <b>${rs(paid)}</b></span><span>Still owed <b class="${tot-paid>0?'neg':''}">${rs(tot-paid)}</b></span><span>Gross profit <b>${rs(gp)}</b></span></div>
-  <div class="tbl-wrap"><table class="rt"><thead><tr><th>Date</th><th>Order</th><th>Customer</th><th>Car</th><th>Items</th><th class="n">Amount</th><th>Payment</th></tr></thead><tbody>
-  ${O.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${o.id} · ${o.channel} · ${fds(o.date)}</span>`,'t')}${td('Date',fds(o.date),'hide-m')}${td('Channel',o.channel)}${td('City',esc(o.city))}${td('Car',esc(o.car))}${td('Items',`<div class="clip">${esc(o.lines.filter(l=>l.cat!=='Services').map(l=>(l.qty>1?l.qty+'× ':'')+l.desc).join(', '))}</div>`)}${td('Amount',`<b>${rs(o.revenue||o.returned?.revenue||0)}</b>`,'n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No orders match these filters.</td></tr>'}
+  <div class="tbl-wrap"><table class="rt"><thead><tr><th>Customer</th><th>City</th><th>Car</th><th>Items</th><th class="n">Amount</th><th>Payment</th></tr></thead><tbody>
+  ${O.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${o.channel} · ${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Car',esc(o.car))}${td('Items',`<div class="clip">${esc(o.lines.filter(l=>l.cat!=='Services').map(l=>(l.qty>1?l.qty+'× ':'')+l.desc).join(', '))}</div>`)}${td('Amount',`<b>${rs(o.revenue||o.returned?.revenue||0)}</b>`,'n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No orders match these filters.</td></tr>'}
   </tbody></table></div>${O.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${O.length-S.limit} left)</button></div>`:''}</div>`;
 }
 
@@ -559,12 +563,12 @@ function vDeliveries(){
     ${kpi('COD with couriers',rs(withC.reduce((s,o)=>s+o.revenue,0)),`${withC.length} orders delivered, payment pending`)}
     ${kpi('Delivery costs',rs(cost),`${pf(pct(cost,base.reduce((s,o)=>s+o.revenue,0)))} of delivered sales`)}
   </div>
-  <div class="grid g-2">
+  <div class="grid">
     <div class="card"><div class="toolbar"><input type="search" id="dq" placeholder="Search tracking no., city or customer" value="${esc(S.delQ)}" aria-label="Search deliveries">
       <select id="ds" aria-label="Status"><option value="All">All statuses</option>${['Packed','In transit','Delivered','Returned'].map(s=>`<option ${S.delSt===s?'selected':''}>${s}</option>`).join('')}</select>
       <select id="dc" aria-label="Courier"><option value="All">All couriers</option>${couriers.map(c=>`<option ${S.delCo===c?'selected':''}>${c}</option>`).join('')}</select></div>
-      <div class="tbl-wrap"><table class="rt"><thead><tr><th>Date</th><th>Order</th><th>City</th><th>Courier</th><th>Status</th><th class="n">COD</th><th>Payment</th></tr></thead><tbody>
-      ${D.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${o.id} · ${fds(o.date)}</span>`,'t')}${td('Date',fds(o.date),'hide-m')}${td('City',esc(o.city))}${td('Courier',`${esc(o.delivery.courier)}<span class="sub-line">${o.delivery.cn}</span>`)}${td('Status',statusPill(o.status))}${td('COD',o.pay==='COD'?rs(o.returned?o.returned.revenue:o.revenue):'<span class="muted">Prepaid</span>','n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No deliveries match.</td></tr>'}
+      <div class="tbl-wrap"><table class="rt"><thead><tr><th>Customer</th><th>City</th><th>Courier</th><th>Status</th><th class="n">COD</th><th>Payment</th></tr></thead><tbody>
+      ${D.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Courier',`${esc(o.delivery.courier)}`)}${td('Status',statusPill(o.status))}${td('COD',o.pay==='COD'?rs(o.returned?o.returned.revenue:o.revenue):'<span class="muted">Prepaid</span>','n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No deliveries match.</td></tr>'}
       </tbody></table></div>${D.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${D.length-S.limit} left)</button></div>`:''}</div>
     <div class="card">${cardH('COD each courier owes you','as of today')}${hbars(Object.entries(byCo).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({l:k,v,s:`${withC.filter(o=>o.delivery.courier===k).length} orders`})))}
       <div class="list" style="margin-top:14px">
@@ -587,8 +591,8 @@ function vLedger(){
     <select id="lt" aria-label="Type"><option value="All">All types</option>${['Sale','Purchase','Delivery','Expense','Claim'].map(x=>`<option ${S.ledType===x?'selected':''}>${x}</option>`).join('')}</select>
     <div class="r"><button class="btn" id="bCsv">Copy for Excel</button><button class="btn pri" id="bExp">+ Expense</button></div></div>
   <div class="summary"><span>Entries <b>${L.length}</b></span><span>Money in <b>${rs(sIn)}</b></span><span>Money out <b>${rs(sOut)}</b></span><span>Claims written off <b class="neg">${rs(sC)}</b></span></div>
-  <div class="tbl-wrap"><table class="rt"><thead><tr><th>Date</th><th>Type</th><th>Name</th><th>Details</th><th class="n">Money in</th><th class="n">Money out</th><th>Status</th></tr></thead><tbody>
-  ${L.slice(0,S.limit).map(l=>`<tr ${l.type==='Sale'?`class="click" tabindex="0" data-order="${l.ref}"`:''}>${td('Entry',`${esc(l.party)}<span class="sub-line">${l.ref} · ${fds(l.date)}</span>`,'t')}${td('Date',fds(l.date),'hide-m')}${td('Type',`<span class="pill ${tp[l.type]}">${l.type}</span>`)}${td('Details',`<div class="clip" title="${esc(l.desc)}">${esc(l.desc)}</div>`)}${td('Money in',l.in?rs(l.in):'','n')}${td('Money out',l.out?rs(l.out):'','n '+(l.type==='Claim'?'neg':''))}${td('Status',payPill(l.status))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No transactions match.</td></tr>'}
+  <div class="tbl-wrap"><table class="rt"><thead><tr><th>Name</th><th>Type</th><th>Details</th><th class="n">Money in</th><th class="n">Money out</th><th>Status</th></tr></thead><tbody>
+  ${L.slice(0,S.limit).map(l=>`<tr ${l.type==='Sale'?`class="click" tabindex="0" data-order="${l.ref}"`:''}>${td('Entry',`${esc(l.party)}<span class="sub-line">${fds(l.date)}</span>`,'t')}${td('Type',`<span class="pill ${tp[l.type]}">${l.type}</span>`)}${td('Details',`<div class="clip" title="${esc(l.desc)}">${esc(l.desc)}</div>`)}${td('Money in',l.in?rs(l.in):'','n')}${td('Money out',l.out?rs(l.out):'','n '+(l.type==='Claim'?'neg':''))}${td('Status',payPill(l.status))}</tr>`).join('')||'<tr><td colspan="7" class="empty">No transactions match.</td></tr>'}
   </tbody></table></div>${L.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${L.length-S.limit} left)</button></div>`:''}</div>`;
 }
 
@@ -665,7 +669,7 @@ function openOrder(id){
   $('#drawer').innerHTML=`<div style="display:flex;align-items:center;gap:10px"><h3 style="font-size:20px">${o.id}</h3><span class="pill neutral">${o.channel}</span><button class="btn sm" style="margin-left:auto" id="dClose">Close</button></div>
   <dl class="kv"><dt>Date</dt><dd>${fd(o.date)}</dd><dt>Customer</dt><dd>${esc(o.customer)} <span class="muted">${o.phone}</span></dd><dt>City</dt><dd>${esc(o.city)}</dd>${o.car!=='—'?`<dt>Car</dt><dd>${esc(o.car)}</dd>`:''}<dt>Handled by</dt><dd>${esc(o.staff)}</dd>
   ${o.delivery?`<dt>Delivery</dt><dd>${esc(o.delivery.courier)} ${o.delivery.cn!=='—'?`· ${o.delivery.cn}`:''}<br>${statusPill(o.status)}</dd>`:''}<dt>Payment</dt><dd>${esc(o.pay)}<br>${payPill(o.payStatus)} ${o.paid?rs(o.paid)+' received':''}</dd></dl>
-  <table class="rt"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Total</th></tr></thead><tbody>${lines.map(l=>`<tr>${td('',esc(l.desc),'t')}${td('Qty',l.qty,'n')}${td('Price',rs(l.price),'n')}${td('Total',rs(l.qty*l.price),'n')}</tr>`).join('')}</tbody><tfoot><tr>${td('','Order total','t')}${td('','','hide-m')}${td('','','hide-m')}${td('Order total',rs(rev),'n')}</tr></tfoot></table>
+  <table class="rt"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Total</th></tr></thead><tbody>${lines.map(l=>`<tr>${td('',esc(l.desc)+(l.sku?`<span class="sub-line">SKU ${l.sku}</span>`:''),'t')}${td('Qty',l.qty,'n')}${td('Price',rs(l.price),'n')}${td('Total',rs(l.qty*l.price),'n')}</tr>`).join('')}</tbody><tfoot><tr>${td('','Order total','t')}${td('','','hide-m')}${td('','','hide-m')}${td('Order total',rs(rev),'n')}</tr></tfoot></table>
   <h4>Order profit</h4>
   <table><tbody><tr><td>Sales</td><td class="n">${rs(o.revenue)}</td></tr><tr><td>Landed cost of items</td><td class="n">−${rs(o.cogs)}</td></tr><tr><td><b>Gross profit</b></td><td class="n"><b>${rs(o.revenue-o.cogs)}</b> <span class="muted">${pf(pct(o.revenue-o.cogs,o.revenue))}</span></td></tr>
   ${o.delivery?`<tr><td>Delivery cost</td><td class="n neg">−${rs(o.delivery.cost)}</td></tr>`:''}${cl.map(c=>`<tr><td class="neg">Claim: ${esc(c.reason)}</td><td class="n neg">−${rs(claimCost(c))}</td></tr>`).join('')}
@@ -683,7 +687,7 @@ function openSku(id){
   <dl class="kv"><dt>Product</dt><dd>${esc(s.brand)} ${esc(s.name)}</dd><dt>Size</dt><dd>${esc(s.size)} ${s.spec?`<span class="muted">· ${esc(s.spec)}</span>`:''}</dd><dt>SKU</dt><dd>${s.sku}</dd>${s.fits.length?`<dt>Fits</dt><dd>${s.fits.map(f=>`<span class="tag">${esc(f)}</span>`).join('')}</dd>`:''}<dt>Price</dt><dd>${rs(s.price)}${s.cat==='Rims'?' per set':''}</dd></dl>
   <div class="stats"><div class="stat"><div class="l">In stock</div><div class="v">${st.qty}</div></div><div class="stat"><div class="l">Stock value</div><div class="v">${rsK(st.val)}</div></div><div class="stat"><div class="l">Sold (${periodName()})</div><div class="v">${sold}</div></div><div class="stat"><div class="l">Profit on those</div><div class="v">${rsK(rev-cost)}</div></div></div>
   <h4>Stock batches <span class="muted" style="font-weight:400">(oldest is sold first)</span></h4>
-  <table class="rt"><thead><tr><th>Vendor</th><th>Received</th>${s.cat==='Tyres'?'<th>DOT</th>':''}<th class="n">Left</th><th class="n">Landed / unit</th></tr></thead><tbody>${L.map(l=>`<tr>${td('',`${esc(ships.find(x=>x.id===l.ship).supplier)}<span class="sub-line">Batch ${l.ship}</span>`,'t')}${td('Received',l.date>TODAY?'Arriving '+fds(l.date):fds(l.date))}${s.cat==='Tyres'?td('DOT',agePill(l.dot)):''}${td('Left',`<b>${lotLeft(l)}</b>`,'n')}${td('Landed / unit',rs(l.unit),'n')}</tr>`).join('')||'<tr><td colspan="5" class="empty">Out of stock.</td></tr>'}</tbody></table>
+  <table class="rt"><thead><tr><th>Vendor</th><th>Received</th>${s.cat==='Tyres'?'<th>DOT</th>':''}<th class="n">Left</th><th class="n">Landed / unit</th></tr></thead><tbody>${L.map(l=>`<tr>${td('',`${esc(ships.find(x=>x.id===l.ship).supplier)}`,'t')}${td('Received',l.date>TODAY?'Arriving '+fds(l.date):fds(l.date))}${s.cat==='Tyres'?td('DOT',agePill(l.dot)):''}${td('Left',`<b>${lotLeft(l)}</b>`,'n')}${td('Landed / unit',rs(l.unit),'n')}</tr>`).join('')||'<tr><td colspan="5" class="empty">Out of stock.</td></tr>'}</tbody></table>
   ${cl.length?`<h4>Claims &amp; damages</h4><table class="rt"><tbody>${cl.map(c=>`<tr>${td('',`${fds(c.date)} · ${esc(c.reason)}`,'t')}${td('Qty',c.qty,'n')}${td('Cost',rs(claimCost(c)),'n neg')}</tr>`).join('')}</tbody></table>`:''}`;
   $('#drawer').classList.add('open');$('#dClose').onclick=closeDrawer;$('#dClose').focus();
 }
@@ -708,8 +712,8 @@ function modalSale(){
    <label class="full" style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="s_fit" checked style="width:auto;height:auto"> Add fitting &amp; balancing (shop, tyres only)</label>
    <div class="calc" id="s_calc"></div></form><div class="err" id="s_err" role="alert"></div>
    <div class="m-foot"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save sale</button></div>`,()=>{
-    const fill=()=>{const car=$('#s_car').value;const items=SKUS.filter(s=>!car||!s.fits.length||s.fits.includes(car));$('#s_item').innerHTML=['Tyres','Rims','Oils & Parts'].map(c=>`<optgroup label="${c}">${items.filter(s=>s.cat===c).map(s=>`<option value="${s.sku}">${esc(s.brand+' '+(s.cat==='Tyres'?s.size+' '+s.name:s.name))} · ${stockOf(s.sku)} in stock</option>`).join('')}</optgroup>`).join('');setPrice()};
-    const setPrice=()=>{const s=SKU($('#s_item').value);if(!s)return;$('#s_price').value=$('#s_ch').value==='Dealer'?Math.round(s.cost*1.14/100)*100:s.price;$('#s_qty').value=s.cat==='Rims'?1:s.cat==='Tyres'?4:1;calc()};
+    const fill=()=>{const car=$('#s_car').value;const items=SKUS.filter(s=>!car||!s.fits.length||s.fits.includes(car));$('#s_item').innerHTML=['Tyres','Rims','Oils & Parts'].map(c=>`<optgroup label="${c}">${items.filter(s=>s.cat===c).map(s=>`<option value="${s.sku}">${esc(s.brand+' '+(s.cat==='Tyres'?s.size+' '+s.name:s.name))} · ${stockOf(s.sku)} in stock</option>`).join('')}</optgroup>`).join('');const firstIn=[...$('#s_item').options].find(o=>stockOf(o.value)>0);if(firstIn)$('#s_item').value=firstIn.value;setPrice()};
+    const setPrice=()=>{const s=SKU($('#s_item').value);if(!s)return;$('#s_price').value=$('#s_ch').value==='Dealer'?Math.round(s.cost*1.14/100)*100:s.price;$('#s_qty').value=Math.max(1,Math.min(stockOf(s.sku),s.cat==='Tyres'?4:1));calc()};
     const calc=()=>{const s=SKU($('#s_item').value);if(!s)return;const q=+$('#s_qty').value||0,p=+$('#s_price').value||0;const st=skuStock(s);const fifo=lots.filter(l=>l.sku===s.sku&&l.date<=TODAY&&lotLeft(l)>0).sort((a,b)=>a.date<b.date?-1:1);let left=q,c=0;for(const l of fifo){const t=Math.min(left,lotLeft(l));c+=t*l.unit;left-=t;if(!left)break}
       $('#s_calc').innerHTML=`<span>Sale <b>${rs(p*q)}</b></span><span>Landed cost <b>${rs(c)}</b></span><span>Gross profit <b class="${p*q-c<0?'neg':''}">${rs(p*q-c)}</b></span><span>Stock after <b class="${st.qty-q<s.reorder?'neg':''}">${st.qty-q}</b></span>`};
     $('#s_car').onchange=fill;$('#s_item').onchange=setPrice;$('#s_ch').onchange=()=>{setPrice();$('#s_pay').value=$('#s_ch').value==='Dealer'?'Dealer credit (30 days)':$('#s_ch').value==='Online'?'COD':'Cash'};
@@ -776,8 +780,8 @@ function openVendor(id){
   <div class="m-foot" style="justify-content:flex-start"><button class="btn pri" id="vPay" ${bal>1?'':'disabled style="opacity:.5"'}>Record payment</button>${COST_TYPES.includes(v.type)?'':'<button class="btn" id="vStock">+ Add inventory from this vendor</button>'}<button class="btn" id="vEdit">Edit details</button></div>
   ${items.length?`<h4>Items they supply</h4><table class="rt"><thead><tr><th>Item</th><th class="n">Units bought</th><th class="n">Last price / unit</th><th>Last bought</th></tr></thead><tbody>${items.map(i=>`<tr class="click" tabindex="0" data-sku="${i.sku}">${td('',esc(skuName(SKU(i.sku))),'t')}${td('Units bought',nf.format(i.units),'n')}${td('Last price / unit',rs(i.base),'n')}${td('Last bought',fds(i.last))}</tr>`).join('')}</tbody></table>`:''}
   <h4>Vendor ledger</h4>
-  <table class="rt"><thead><tr><th>Date</th><th>Details</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
-  ${[...E].reverse().map(e=>`<tr>${td('',`${esc(e.desc)}<span class="sub-line">${e.ref} · ${fd(e.date)}</span>`,'t')}${td('Date',fds(e.date),'hide-m')}${td('Bill',e.dr?rs(e.dr):'','n')}${td('Paid',e.cr?rs(e.cr):'','n')}${td('Balance',rs(e.bal),'n '+(e.bal>1?'neg':''))}</tr>`).join('')||'<tr><td colspan="5" class="empty">No bills or payments yet.</td></tr>'}
+  <table class="rt"><thead><tr><th>Details</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
+  ${[...E].reverse().map(e=>`<tr>${td('',`${esc(e.desc)}<span class="sub-line">${fd(e.date)}</span>`,'t')}${td('Bill',e.dr?rs(e.dr):'','n')}${td('Paid',e.cr?rs(e.cr):'','n')}${td('Balance',rs(e.bal),'n '+(e.bal>1?'neg':''))}</tr>`).join('')||'<tr><td colspan="5" class="empty">No bills or payments yet.</td></tr>'}
   </tbody></table>`;
   $('#drawer').classList.add('open');$('#dClose').onclick=closeDrawer;$('#dClose').focus();
   $('#vPay').onclick=()=>{if(bal>1)modalPayVendor(id)};
@@ -902,7 +906,7 @@ function modalAddStock(opts={}){
     ships.push(sh);
     Object.entries(costs).forEach(([k,amt])=>{const vid=COMP_VENDOR[k]||D.vendor;const paid=vid===D.vendor?(D.pay==='full'?amt:D.pay==='part'?Math.min(+D.paidAmt||0,amt):0):(D.costsPaid?amt:0);
       payments.push({id:`${id}·${k}`,ship:id,vendor:vid,date,comp:k+(D.invoice&&vid===D.vendor?` (inv ${D.invoice})`:''),amount:amt,paid:0,supplier:VEN(vid).name});
-      if(paid>0)recordVendorPayment(vid,paid,date,vid===D.vendor?D.method:'Bank transfer',`${k} – ${id}`,`${id}·${k}`)});
+      if(paid>0)recordVendorPayment(vid,paid,date,vid===D.vendor?D.method:'Bank transfer','',`${id}·${k}`)});
     stockDraft=null;closeModal();S.ship=id;
     toast(`Stock added. ${rs(g)} posted to ${v.name.replace(/\.$/,'')}'s ledger${D.pay==='full'?' and marked paid':''}.`);
     render();
