@@ -2,7 +2,7 @@
 
 Front-end prototype of an ERP for **Tyre Man (Online Enterprises)**, Karachi: tyres, rims, oils and parts, from vendor purchase to sale, delivery and profit.
 
-> **Status: approved prototype (v1.0, Nov 2026).** It runs entirely in the browser with built-in sample data (Aug–Nov 2026, PKR). Nothing is saved to a server: anything you enter resets when the page reloads. The next step is the live build (database, logins, backups).
+> **Status: approved prototype (v1.0, Nov 2026).** It runs entirely in the browser with a small built-in review data set: 10 orders (Oct–Nov 2026), 9 products, 3 vendors, in PKR. Nothing is saved to a server: anything you enter resets when the page reloads. The next step is the live build (database, logins, backups).
 
 ## Open it
 
@@ -41,7 +41,8 @@ assets/tyreman-logo.png  logo, also the default brand logo
 
 ### Where things are in `js/app.js`
 
-- **Master data:** `SKUS` (products), `VENDORS`, `CARS`, `CITIES`, `COURIERS`, `DEALERS`.
+- **Master data:** `SKUS` (products), `VENDORS`, `CARS`, `CITIES`, `COURIERS`.
+- **Review data:** the `seed()` block. `receive()` adds stock from a vendor, `order()` adds an order. Edit these to change the sample.
 - **Stock model:** each receipt creates *lots* with a landed unit cost. Sales consume lots oldest first (`take()`), so the cost of goods in every report is the real landed cost.
 - **Vendor ledger:** bills are in `payments`, money paid out is in `vpay`. `venBal(id)` gives the balance. `recordVendorPayment()` pays the given bill first, then the oldest bills.
 - **Screens:** `vDashboard`, `vInventory`, `vOrders`, `vDeliveries`, `vCustomers`, `vVendors`, `vLedger`, `vFinancials`.

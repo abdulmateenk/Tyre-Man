@@ -15,7 +15,7 @@ const fds=s=>{const[,m,d]=s.split('-');return `${+d} ${MONTHS[+m-1]}`};
 const iso=d=>d.toISOString().slice(0,10);
 const addDays=(s,n)=>iso(new Date(new Date(s+'T00:00:00Z').getTime()+n*864e5));
 const daysBetween=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
-const TODAY='2026-11-29', START='2026-08-01';
+const TODAY='2026-11-29', START='2026-10-01';
 function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const R=mulberry(20261129);
 const pick=a=>a[Math.floor(R()*a.length)];
@@ -75,7 +75,9 @@ const SKUS=[
  {sku:'PRT-HUBRING',cat:'Oils & Parts',brand:'Tyre Man',name:'Hub-centric rings (set of 4)',size:'Set of 4',spec:'',fits:[],cost:1200,price:2500,w:3,reorder:20},
 ];
 // review data set: smaller volumes, so reorder levels are scaled down too
-SKUS.forEach(s=>s.reorder=Math.max(2,Math.round(s.reorder*.5)));
+// review data set: a small product list with small reorder levels
+{const KEEP={'LL-GM-1956515':10,'LL-GM-1856515':8,'LL-CM-1458013':10,'LL-CM-1656514':8,'LL-CW-2656517':8,'RIM-15-4100':2,'RIM-16-5114':3,'OIL-SH-HX8-4':8,'PRT-VALVE-4':10};
+ const kept=SKUS.filter(s=>s.sku in KEEP);kept.forEach(s=>s.reorder=KEEP[s.sku]);SKUS.splice(0,SKUS.length,...kept)}
 const SKU=id=>SKUS.find(s=>s.sku===id);
 const skuName=s=>s.cat==='Tyres'?`${s.brand} ${s.size}`:s.cat==='Rims'?`${s.brand} ${s.name}`:`${s.brand} ${s.name}`;
 const SERVICES={fit:{desc:'Fitting & balancing',price:600},align:{desc:'Wheel alignment',price:2500},n2:{desc:'Nitrogen fill',price:400},oil:{desc:'Oil change labour',price:800},rimfit:{desc:'Rim fitting & balancing',price:3000}};
@@ -94,12 +96,9 @@ const RETAIL_POOL=Array.from({length:70},cust);
 const VENDOR_TYPES=['Tyre manufacturer','Tyre brand distributor','Rim manufacturer','Local supplier – oils','Local supplier – parts','Freight forwarder','Customs duties & taxes','Clearing agent','Transporter','Other'];
 const COST_TYPES=['Freight forwarder','Customs duties & taxes','Clearing agent','Transporter'];
 const VENDORS=[
- {id:'V-01',name:'Shandong Linglong Tyre Co.',type:'Tyre manufacturer',city:'Qingdao, China',contact:'Kevin Zhang',phone:'+86 532 8870 1100',terms:'30% advance, balance in 60 days'},
- {id:'V-02',name:'BFGoodrich official distribution',type:'Tyre brand distributor',city:'Bangkok, Thailand',contact:'Somchai P.',phone:'+66 2 619 4000',terms:'LC at sight'},
- {id:'V-03',name:'Tercelo Tyres',type:'Tyre brand distributor',city:'Bangkok, Thailand',contact:'Anan K.',phone:'+66 2 105 7720',terms:'Payment before shipment'},
- {id:'V-04',name:'Foshan Lianxing Alloy Wheels',type:'Rim manufacturer',city:'Foshan, China',contact:'Lily Chen',phone:'+86 757 8622 3301',terms:'50% advance, 50% before shipment'},
- {id:'V-05',name:'Metro Lubricants',type:'Local supplier – oils',city:'Karachi',contact:'Imran Siddiqui',phone:'0321-2245518',terms:'15 days credit'},
- {id:'V-06',name:'Plaza Auto Parts Traders',type:'Local supplier – parts',city:'Karachi',contact:'Saleem Memon',phone:'0300-8231944',terms:'Cash on delivery'},
+ {id:'V-01',name:'Linglong Tyre Pakistan',type:'Tyre brand distributor',city:'Karachi',contact:'Kamran Sheikh',phone:'0321-2004417',terms:'40% advance, balance in 30 days'},
+ {id:'V-02',name:'Wheel World Traders',type:'Local supplier – parts',city:'Karachi',contact:'Saleem Memon',phone:'0300-8231944',terms:'Cash on delivery'},
+ {id:'V-03',name:'Metro Lubricants',type:'Local supplier – oils',city:'Karachi',contact:'Imran Siddiqui',phone:'0321-2245518',terms:'15 days credit'},
  {id:'V-07',name:'Seahawk Freight & Logistics',type:'Freight forwarder',city:'Karachi',contact:'Adnan Shah',phone:'0333-3109876',terms:'Paid on arrival'},
  {id:'V-08',name:'Pakistan Customs (WeBOC)',type:'Customs duties & taxes',city:'Karachi',contact:'—',phone:'—',terms:'Paid before release'},
  {id:'V-09',name:'Al-Hamd Clearing Agency',type:'Clearing agent',city:'Karachi (KICT)',contact:'Naveed Ahmed',phone:'0345-2027713',terms:'Paid on clearance'},
@@ -144,25 +143,12 @@ function take(sku,qty,date,ref,kind,reason){
 // sizing helper: split a total across SKUs of a brand by demand weight
 function split(filter,total,dotMonths){const L=SKUS.filter(filter);const W=L.reduce((s,x)=>s+x.w,0);return L.map(s=>[s.sku,Math.max(4,Math.round(total*s.w/W/2)*2),dotMonths])}
 
-/* opening stock: older lots, some already 2+ years old */
-(function(){
-  const items=[];
-  SKUS.forEach(s=>{
-    if(s.cat==='Tyres'){const q=Math.round(s.w*rand(3.5,5)/2)*2;items.push([s.sku,Math.round(q*.75),dotFor('2026-07-25',rand(7,14))]);if(R()<.45)items.push([s.sku,Math.max(4,Math.round(q*.25/2)*2),dotFor('2026-07-25',rand(24,34))])}
-    else if(s.cat==='Rims')items.push([s.sku,Math.max(1,Math.round(s.w*rand(.8,1.2))),null]);
-    else items.push([s.sku,Math.round(s.w*rand(3,5)),null]);
-  });
-  // merge duplicates into separate lots with suffix
-  const sh={id:'OPEN-2607',supplier:'Opening balance',origin:'Warehouse count',type:'Opening',arrived:'2026-07-25',label:'Opening stock (count on 25 Jul)',lines:[],costs:{}};
-  let val=0;
-  items.forEach(([sku,qty,dot],i)=>{const s=SKU(sku);const unit=Math.round(s.cost*rand(.93,.99));const lot={id:`OPEN-2607/${sku}#${i}`,ship:sh.id,sku,qty,used:0,unit,date:'2026-07-25',dot:s.cat==='Tyres'?dot:null};lots.push(lot);sh.lines.push(lot.id);val+=unit*qty});
-  sh.costs={'Opening stock value':val};sh.total=val;ships.push(sh);
-})();
+
 
 /* ================= order generation ================= */
 function fitSkus(car,cat){return SKUS.filter(s=>s.cat===cat&&s.fits.includes(car))}
 function chooseFit(car,cat,qty,date){const opts=fitSkus(car,cat).filter(s=>stockOf(s.sku,date)>=qty);if(!opts.length)return null;return wpick(opts.map(s=>[s,s.w]))}
-function buildOrder({date,channel,customer,phone,city,car,lines,staff,courier,dealer}){
+function buildOrder({date,channel,customer,phone,city,car,lines,staff,courier,dealer,fixedStatus}){
   const o={id:nid('SO'),date,channel,customer,phone,city,car,lines,staff:staff||'',dealer:!!dealer};
   o.revenue=lines.reduce((s,l)=>s+l.qty*l.price,0);
   o.cogs=lines.reduce((s,l)=>s+(l.cost||0),0);
@@ -173,7 +159,7 @@ function buildOrder({date,channel,customer,phone,city,car,lines,staff,courier,de
     const tyres=lines.filter(l=>l.cat==='Tyres').reduce((s,l)=>s+l.qty,0),rims=lines.filter(l=>l.cat==='Rims').reduce((s,l)=>s+l.qty,0);
     const local=city.startsWith('Karachi');
     o.delivery={courier:local?'Tyre Man rider':courier,cn:local?'—':`${courier.slice(0,2).toUpperCase()}${ri(1000000,9999999)}`,cost:r100((local?500:1400)*tyres+(local?1500:4500)*rims+(lines.some(l=>l.cat==='Oils & Parts')?350:0))};
-    o.status=age>6?(R()<.035?'Returned':'Delivered'):age>=2?(R()<.6?'Delivered':'In transit'):(R()<.5?'Packed':'In transit');
+    o.status=fixedStatus||(age>6?(R()<.035?'Returned':'Delivered'):age>=2?(R()<.6?'Delivered':'In transit'):(R()<.5?'Packed':'In transit'));
     o.pay=R()<.65?'COD':'Bank transfer';
     if(o.status==='Returned'){o.delivery.cost*=2;o.returned={revenue:o.revenue,cogs:o.cogs};o.lines.forEach(l=>{if(l.used)l.used.forEach(u=>{const lot=lots.find(x=>x.id===u.lot);lot.used-=u.qty;moves.push({lot:u.lot,ship:u.ship,sku:l.sku,ref:o.id,date:addDays(date,ri(5,9)),qty:-u.qty,cost:-u.qty*u.unit,kind:'return',reason:'Customer refused COD, returned to stock'})})});o.revenue=0;o.cogs=0;o.byCat={};o.cogsCat={};o.paid=0;o.payStatus='Returned'}
     else if(o.pay==='COD'){o.paid=0;o.payStatus=o.status==='Delivered'?(age>8?'Paid':'With courier'):'Not collected'}
@@ -219,60 +205,58 @@ function genClaim(date){
 const claims=[];
 
 /* ================= timeline ================= */
-(function generate(){
-  const oils=k=>SKUS.filter(s=>s.sku.startsWith('OIL')).map(s=>[s.sku,Math.round(s.w*k),null]);
-  const parts=k=>SKUS.filter(s=>s.sku.startsWith('PRT')).map(s=>[s.sku,Math.round(s.w*k),null]);
-  const plan=[
-    {date:'2026-08-18',fn:()=>addShipment({id:'CNT-2608-LL',vendor:'V-01',origin:'Qingdao, China',type:'Import',arrived:'2026-08-18',label:'Linglong container (40ft)',items:split(s=>s.brand==='Linglong',560,rand(3,5))})},
-    {date:'2026-08-26',fn:()=>addShipment({id:'LOC-2608-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-08-26',label:'Engine oil restock',items:oils(2)})},
-    {date:'2026-08-27',fn:()=>addShipment({id:'LOC-2608-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-08-27',label:'Valves, locks & fitting parts',items:parts(3)})},
-    {date:'2026-09-10',fn:()=>addShipment({id:'CNT-2609-TC',vendor:'V-03',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-09-10',label:'Tercelo container (20ft)',items:split(s=>s.brand==='Tercelo',200,rand(2,4))})},
-    {date:'2026-09-22',fn:()=>addShipment({id:'CNT-2609-RIM',vendor:'V-04',origin:'Nansha, China',type:'Import',arrived:'2026-09-22',dutyRate:.48,label:'Alloy rims consignment',items:SKUS.filter(s=>s.cat==='Rims').map(s=>[s.sku,Math.round(s.w*2.2),null])})},
-    {date:'2026-09-28',fn:()=>addShipment({id:'LOC-2609-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-09-28',label:'Engine oil restock',items:oils(2)})},
-    {date:'2026-09-29',fn:()=>addShipment({id:'LOC-2609-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-09-29',label:'Valves, locks & fitting parts',items:parts(3)})},
-    {date:'2026-10-06',fn:()=>addShipment({id:'CNT-2610-BFG',vendor:'V-02',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-10-06',label:'BFGoodrich container (20ft)',items:split(s=>s.brand==='BFGoodrich',110,rand(2,4))})},
-    {date:'2026-10-29',fn:()=>addShipment({id:'LOC-2610-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-10-29',label:'Engine oil restock',items:oils(2)})},
-    {date:'2026-10-30',fn:()=>addShipment({id:'LOC-2610-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-10-30',label:'Valves, locks & fitting parts',items:parts(2)})},
-    {date:'2026-11-08',fn:()=>addShipment({id:'CNT-2611-LL',vendor:'V-01',origin:'Qingdao, China',type:'Import',arrived:'2026-11-08',label:'Linglong restock, 2026 production',items:split(s=>s.brand==='Linglong',300,rand(1,2))})},
-    {date:'2026-11-24',fn:()=>addShipment({id:'LOC-2611-OIL',vendor:'V-05',origin:'Karachi',type:'Local',arrived:'2026-11-24',label:'Engine oil restock',items:oils(2)})},
-    {date:'2026-11-25',fn:()=>addShipment({id:'LOC-2611-PRT',vendor:'V-06',origin:'Karachi',type:'Local',arrived:'2026-11-25',label:'Valves, locks & fitting parts',items:parts(2)})},
-  ];
-  let d=START;
-  while(d<=TODAY){
-    plan.filter(p=>p.date===d).forEach(p=>{const sh=p.fn();
-      if(sh.type==='Import'){sh.lines.forEach(lid=>{const l=lots.find(x=>x.id===lid);const dmg=Math.floor(l.qty*rand(0,.012));if(dmg>0){take(l.sku,dmg,d,sh.id,'damage','Arrived damaged (container)');claims.push({id:nid('CL'),date:d,order:null,ship:sh.id,sku:l.sku,cat:SKU(l.sku).cat,qty:dmg,cost:dmg*l.unit,reason:'Arrived damaged (container)',customer:'—',supplierCredit:Math.round(dmg*l.unit*.3)})}})}
-    });
-    const dt=new Date(d+'T00:00:00Z'),dom=dt.getUTCDate(),dow=dt.getUTCDay(),mi=dt.getUTCMonth(),prevM=MONTHS[(mi+11)%12];
-    if(dom===1){expenses.push({id:nid('EX'),date:d,cat:'Rent',desc:'Showroom rent, 24th Commercial St, DHA',amount:650000,method:'Bank transfer'});expenses.push({id:nid('EX'),date:d,cat:'Rent',desc:'Warehouse rent, Korangi',amount:280000,method:'Bank transfer'});expenses.push({id:nid('EX'),date:d,cat:'Salaries',desc:`Staff salaries – ${prevM}`,amount:1850000+ri(0,8)*10000,method:'Bank transfer'})}
-    if(dom===6)expenses.push({id:nid('EX'),date:d,cat:'Utilities',desc:`Electricity (K-Electric) – ${prevM}`,amount:ri(240,360)*500,method:'Bank transfer'});
-    if(dom===9)expenses.push({id:nid('EX'),date:d,cat:'Utilities',desc:'Internet, phones & WhatsApp Business',amount:28500,method:'Bank transfer'});
-    if(dom===12)expenses.push({id:nid('EX'),date:d,cat:'Fuel & generator',desc:'Generator diesel',amount:ri(120,200)*500,method:'Cash'});
-    if(dom===15)expenses.push({id:nid('EX'),date:d,cat:'Marketing',desc:'Instagram & Facebook ads',amount:ri(36,60)*5000,method:'Card'});
-    if(dom===20)expenses.push({id:nid('EX'),date:d,cat:'Marketing',desc:'Reels production & creator fee',amount:ri(14,24)*5000,method:'Bank transfer'});
-    if(dom===25)expenses.push({id:nid('EX'),date:d,cat:'Packaging',desc:'Tyre wrapping, cartons & labels',amount:ri(60,110)*500,method:'Cash'});
-    if(d==='2026-10-18')expenses.push({id:nid('EX'),date:d,cat:'Marketing',desc:'Drift Fest 4.0 sponsorship',amount:900000,method:'Bank transfer'});
-    if(dom===10||dom===26)expenses.push({id:nid('EX'),date:d,cat:'Misc',desc:pick(['Staff meals & tea','Tyre changer machine service','Bank charges','Stationery & printing']),amount:ri(15,60)*500,method:'Cash'});
-    const shopN=dow===0?ri(0,1):ri(1,2),onN=ri(0,2);
-    for(let i=0;i<shopN;i++)genRetail(d,'Shop');
-    for(let i=0;i<onN;i++)genRetail(d,'Online');
-    if(dow!==0&&R()<.1)genDealer(d);
-    if(R()<.07)genClaim(d);
-    d=addDays(d,1);
-  }
-  // review data set: running costs scaled to the smaller sales volume
-  expenses.forEach(e=>e.amount=Math.round(e.amount*.24/500)*500);
-  // in-transit shipment, not yet arrived
-  const it=addShipment({id:'CNT-2612-TC',vendor:'V-03',origin:'Laem Chabang, Thailand',type:'Import',arrived:'2026-12-07',label:'Tercelo container (20ft), on the water',items:split(s=>s.brand==='Tercelo',220,1)});
-  payments.filter(p=>p.ship==='CNT-2612-TC').forEach(p=>{if(p.date>TODAY){p.paid=0}});
-  // supplier credit on the November Linglong invoice: half unpaid
-  payments.filter(p=>p.ship==='CNT-2611-LL'&&p.comp.startsWith('Supplier')).forEach(p=>p.paid=Math.round(p.amount*.3));
-  payments.filter(p=>p.ship==='LOC-2611-OIL'&&p.comp.startsWith('Supplier')).forEach(p=>p.paid=0);
-  payments.filter(p=>p.paid>0&&p.date<=TODAY).forEach(p=>vpay.push({id:`VP-${String(vpSeq++).padStart(4,'0')}`,vendor:p.vendor,date:p.date,amount:p.paid,method:p.vendor==='V-08'?'PSID (bank)':p.vendor==='V-10'?'Cash':'Bank transfer',note:''}));
+/* ================= review data: a small, hand-written set (Oct–Nov 2026) ================= */
+// Stock received from vendors. Each receipt posts one bill to the vendor's ledger.
+function receive({id,vendor,date,label,items,paid}){
+  const v=VEN(vendor);
+  const sh={id,vendor,supplier:v.name,origin:v.city,type:'Local',arrived:date,label,lines:[],costs:{}};
+  let total=0;
+  items.forEach(([sku,qty,unit,dot])=>{const s=SKU(sku);total+=qty*unit;const lot={id:`${id}/${sku}`,ship:id,sku,qty,used:0,unit,base:unit,date,dot:s.cat==='Tyres'?dot:null};lots.push(lot);sh.lines.push(lot.id)});
+  sh.costs={'Supplier invoice':total};sh.total=total;ships.push(sh);
+  const bill={id:`${id}·Supplier invoice`,ship:id,vendor,date,comp:'Supplier invoice',amount:total,paid:0,supplier:v.name};payments.push(bill);
+  if(paid)recordVendorPayment(vendor,Math.round(total*paid),date,'Bank transfer','',bill.id);
+}
+// Orders: items are [sku, qty, price?]; services are [key, qty]
+function order({date,channel,customer,phone,city,car,items,services=[],status,pay,payStatus,courier,staff}){
+  const ref=`SO-${seq.SO}`;
+  const lines=items.map(([sku,qty,price])=>{const s=SKU(sku);const t=take(sku,qty,date,ref,'sale');return{sku,cat:s.cat,desc:skuName(s)+(s.cat==='Tyres'?` ${s.name}`:''),qty,price:price??s.price,cost:t.cost,used:t.used}});
+  services.forEach(([k,q])=>lines.push({cat:'Services',desc:SERVICES[k].desc,qty:q,price:SERVICES[k].price,cost:0}));
+  const o=buildOrder({date,channel,customer,phone,city,car,lines,staff:staff||(channel==='Shop'?'Asif':channel==='Online'?'Online desk':'Sales – Faraz'),courier:courier||'TCS',dealer:channel==='Dealer',fixedStatus:status});
+  if(status)o.status=status;if(pay)o.pay=pay;
+  o.payStatus=payStatus;o.paid=payStatus==='Paid'?o.revenue:payStatus==='Partial'?Math.round(o.revenue*.5/1000)*1000:0;
+  return o;
+}
+(function seed(){
+  // stock in
+  receive({id:'PUR-2610-01',vendor:'V-01',date:'2026-10-03',label:'Linglong tyres',paid:.6,items:[
+    ['LL-GM-1956515',40,11500,'3126'],['LL-GM-1856515',30,10800,'3226'],['LL-CM-1458013',40,6900,'2224'],['LL-CM-1656514',24,8600,'3026'],['LL-CW-2656517',12,29000,'2926']]});
+  receive({id:'PUR-2610-02',vendor:'V-02',date:'2026-10-05',label:'Alloy rims',paid:1,items:[['RIM-15-4100',4,58000],['RIM-16-5114',3,72000]]});
+  receive({id:'PUR-2610-03',vendor:'V-03',date:'2026-10-06',label:'Engine oil & valves',paid:1,items:[['OIL-SH-HX8-4',20,8400],['PRT-VALVE-4',40,350]]});
+  receive({id:'PUR-2611-01',vendor:'V-01',date:'2026-11-10',label:'Linglong restock',paid:0,items:[['LL-GM-1956515',24,11600,'4126']]});
+  receive({id:'PUR-2611-02',vendor:'V-03',date:'2026-11-12',label:'Engine oil restock',paid:0,items:[['OIL-SH-HX8-4',12,8450]]});
+  // 10 orders
+  order({date:'2026-10-08',channel:'Shop',customer:'Ahmed Raza',phone:'0321-4456712',city:'Karachi',car:'Toyota Corolla GLi',items:[['LL-GM-1956515',4],['PRT-VALVE-4',1]],services:[['fit',4],['align',1]],pay:'Cash',payStatus:'Paid'});
+  order({date:'2026-10-14',channel:'Online',customer:'Sana Iqbal',phone:'0333-7781204',city:'Lahore',car:'Honda City',items:[['LL-GM-1856515',4]],status:'Delivered',pay:'COD',payStatus:'Paid',courier:'Leopards'});
+  order({date:'2026-10-19',channel:'Shop',customer:'Bilal Ansari',phone:'0300-2219845',city:'Karachi',car:'Toyota Fortuner',items:[['LL-CW-2656517',4]],services:[['fit',4],['n2',4]],pay:'Card',payStatus:'Paid',staff:'Rehan'});
+  order({date:'2026-10-24',channel:'Dealer',customer:'Al-Madina Tyres',phone:'0423-7351180',city:'Lahore',car:'—',items:[['LL-CM-1458013',16,7900],['LL-CM-1656514',8,9800]],status:'Delivered',pay:'Dealer credit (30 days)',payStatus:'Paid'});
+  order({date:'2026-10-30',channel:'Online',customer:'Usman Malik',phone:'0345-5120987',city:'Islamabad',car:'Honda Civic Reborn',items:[['RIM-16-5114',1]],status:'Delivered',pay:'Bank transfer',payStatus:'Paid',courier:'TCS'});
+  order({date:'2026-11-04',channel:'Shop',customer:'Hira Siddiqui',phone:'0312-8840331',city:'Karachi',car:'Suzuki Cultus',items:[['LL-CM-1656514',4],['PRT-VALVE-4',1]],services:[['fit',4]],pay:'Cash',payStatus:'Paid',staff:'Kashif'});
+  order({date:'2026-11-11',channel:'Shop',customer:'Faraz Memon',phone:'0301-2675590',city:'Karachi',car:'Suzuki Alto',items:[['OIL-SH-HX8-4',1]],services:[['oil',1]],pay:'Cash',payStatus:'Paid'});
+  order({date:'2026-11-17',channel:'Dealer',customer:'Shah Tyre House',phone:'0613-4502217',city:'Multan',car:'—',items:[['LL-GM-1956515',12,13100],['LL-GM-1856515',8,12300]],status:'Delivered',pay:'Dealer credit (30 days)',payStatus:'Unpaid'});
+  order({date:'2026-11-23',channel:'Online',customer:'Zain Abbasi',phone:'0322-9034418',city:'Faisalabad',car:'Toyota Yaris',items:[['RIM-15-4100',1],['LL-GM-1856515',4]],status:'Delivered',pay:'COD',payStatus:'With courier',courier:'M&P'});
+  order({date:'2026-11-27',channel:'Online',customer:'Ayesha Khan',phone:'0336-4417762',city:'Rawalpindi',car:'Toyota Corolla GLi',items:[['LL-GM-1956515',2]],status:'In transit',pay:'COD',payStatus:'Not collected',courier:'TCS'});
+  // one warranty claim, replaced from stock
+  {const t=take('LL-CW-2656517',1,'2026-11-08','SO-10003','claim','Warranty – sidewall bulge');claims.push({id:nid('CL'),date:'2026-11-08',order:'SO-10003',sku:'LL-CW-2656517',cat:'Tyres',qty:1,cost:t.cost,reason:'Warranty – sidewall bulge',customer:'Bilal Ansari',supplierCredit:Math.round(t.cost*.5)})}
+  // running costs
+  [['2026-10-01','Rent','Shop rent – Oct',30000,'Bank transfer'],['2026-10-06','Utilities','Electricity (K-Electric) – Sep',8000,'Bank transfer'],
+   ['2026-11-01','Rent','Shop rent – Nov',30000,'Bank transfer'],['2026-11-15','Marketing','Instagram ads',12000,'Card']]
+   .forEach(([date,cat,desc,amount,method])=>expenses.push({id:nid('EX'),date,cat,desc,amount,method}));
 })();
+
 
 /* ================= state ================= */
 const S={view:'dashboard',period:'all',from:START,to:TODAY,cat:'All',ship:null,invTab:'Tyres',invQ:'',invBrand:'All',ordQ:'',ordCh:'All',ordPay:'All',delQ:'',delSt:'All',delCo:'All',ledQ:'',ledType:'All',custTab:'All',custQ:'',venQ:'',venType:'All',limit:40};
-const PERIODS={mtd:['This month','2026-11-01',TODAY],last:['Last month','2026-10-01','2026-10-31'],d30:['Last 30 days','2026-10-31',TODAY],all:['All (Aug–Nov)',START,TODAY],custom:['Custom dates',null,null]};
+const PERIODS={mtd:['This month','2026-11-01',TODAY],last:['Last month','2026-10-01','2026-10-31'],d30:['Last 30 days','2026-10-31',TODAY],all:['All (Oct–Nov)',START,TODAY],custom:['Custom dates',null,null]};
 const inR=d=>d>=S.from&&d<=S.to;
 const periodName=()=>S.period==='custom'?`${fds(S.from)} – ${fds(S.to)}`:PERIODS[S.period][0];
 const VIEWS=[
@@ -621,21 +605,21 @@ function vFinancials(){
     ${row('h','Gross profit',(x,c)=>cell(c,x.gp),x=>cell('Total',x.gp))}
     ${row('i','Delivery & courier',(x,c)=>cell(c,-x.deliv),x=>cell('Total',-x.deliv))}
     ${row('i','Claims & damages',(x,c)=>cell(c,-x.claims),x=>cell('Total',-x.claims))}
-    ${row('i','Running costs (rent, salaries, ads)',(x,c)=>cell(c,-x.opex),x=>cell('Total',-x.opex))}
+    ${row('i','Running costs (rent, bills, ads)',(x,c)=>cell(c,-x.opex),x=>cell('Total',-x.opex))}
     ${row('tot','Net profit',(x,c)=>cell(c,x.net),x=>cell('Total',x.net))}
     ${row('i','Net margin',(x,c)=>td(c,pf(pct(x.net,x.rev)),'n'),x=>td('Total',pf(pct(x.net,x.rev)),'n'))}
   </tbody></table></div>
-  <p class="note">Cost of goods uses the real landed cost of each unit sold (supplier price + freight + duties + clearing), taken first-in first-out from each shipment. Running costs are shared by sales.</p></div>
+  <p class="note">Cost of goods uses the real landed cost of each unit sold (vendor price plus any freight, duties and clearing), oldest stock sold first. Running costs are shared by sales.</p></div>
   <div class="grid g-2">
     <div class="card">${cardH('Net profit by month')}${signedBars(mrows.map(m=>m.label),mrows.map(m=>m.net))}</div>
     <div class="card">${cardH('Money owed','as of today')}
       <div class="list">
         <div class="list-row"><span>Couriers owe you (COD)<span class="sub-line">delivered, not paid in yet</span></span><b style="font-size:18px">${rs(cod)}</b></div>
         <div class="list-row"><span>Dealers owe you<span class="sub-line">30-day credit accounts</span></span><b style="font-size:18px">${rs(dealerOwe)}</b></div>
-        <div class="list-row"><span>You owe suppliers<span class="sub-line">unpaid shipment costs</span></span><b style="font-size:18px" class="neg">${rs(supp)}</b></div>
+        <div class="list-row"><span>You owe suppliers<span class="sub-line">unpaid vendor bills</span></span><b style="font-size:18px" class="neg">${rs(supp)}</b></div>
       </div></div>
   </div>
-  <div class="grid g-2e">
+  <div class="grid">
     <div class="card">${cardH('By sales channel')}
       <div class="tbl-wrap"><table class="rt"><thead><tr><th>Channel</th><th class="n">Sales</th><th class="n">Gross profit</th><th class="n">Delivery</th><th class="n">After delivery</th></tr></thead><tbody>
       ${CHANNELS.map(c=>{const x=ch[c];return `<tr>${td('',`<b>${c}</b>`,'t')}${td('Sales',rs(x.rev),'n')}${td('Gross profit',rs(x.rev-x.cogs),'n')}${td('Delivery',rs(-x.deliv),'n '+(x.deliv?'neg':''))}${td('After delivery',`<b>${rs(x.rev-x.cogs-x.deliv)}</b>`,'n')}</tr>`}).join('')}
@@ -747,13 +731,14 @@ function recordVendorPayment(vid,amount,date,method,note,billId){
 }
 function vVendors(){
   const q=S.venQ.toLowerCase();
-  const rows=VENDORS.map(v=>{const bills=venBills(v.id),pays=venPays(v.id);
+  const shown=VENDORS.filter(v=>!COST_TYPES.includes(v.type)||payments.some(p=>p.vendor===v.id));
+  const rows=shown.map(v=>{const bills=venBills(v.id),pays=venPays(v.id);
     return{v,bought:bills.filter(p=>inR(p.date)).reduce((s,p)=>s+p.amount,0),paid:pays.filter(p=>inR(p.date)).reduce((s,p)=>s+p.amount,0),bal:venBal(v.id),last:bills.map(p=>p.date).sort().pop()||'',items:venItems(v.id)}})
     .filter(r=>(S.venType==='All'||(S.venType==='Goods'?!COST_TYPES.includes(r.v.type):COST_TYPES.includes(r.v.type)))&&(!q||[r.v.name,r.v.type,r.v.city,r.v.contact,r.v.phone,...r.items.map(i=>skuName(SKU(i.sku)))].join(' ').toLowerCase().includes(q)))
     .sort((a,b)=>b.bal-a.bal||b.bought-a.bought);
   const all=VENDORS.map(v=>venBal(v.id));
   return `<div class="grid g-4">
-    ${kpi('Vendors',VENDORS.length,`${VENDORS.filter(v=>!COST_TYPES.includes(v.type)).length} stock suppliers, ${VENDORS.filter(v=>COST_TYPES.includes(v.type)).length} service`,'hl')}
+    ${kpi('Vendors',shown.length,`${shown.filter(v=>!COST_TYPES.includes(v.type)).length} stock suppliers`,'hl')}
     ${kpi('Bought',rs(payments.filter(p=>p.date<=TODAY&&inR(p.date)).reduce((s,p)=>s+p.amount,0)),periodName())}
     ${kpi('Paid to vendors',rs(vpay.filter(p=>p.date<=TODAY&&inR(p.date)).reduce((s,p)=>s+p.amount,0)),periodName())}
     ${kpi('You owe vendors',rs(all.reduce((s,b)=>s+Math.max(0,b),0)),`${all.filter(b=>b>1).length} vendors with a balance`,'alert')}
@@ -806,7 +791,7 @@ function modalVendor(editId,after){
       const data={name,type:$('#v_type').value,city:$('#v_city').value.trim(),contact:$('#v_contact').value.trim(),phone:$('#v_phone').value.trim(),terms:$('#v_terms').value.trim()};
       let id=editId;
       if(editId){Object.assign(VEN(editId),data);ships.filter(x=>x.vendor===editId).forEach(x=>x.supplier=name);payments.filter(p=>p.vendor===editId).forEach(p=>p.supplier=name)}
-      else{id=`V-${String(VENDORS.length+1).padStart(2,'0')}`;VENDORS.push({id,...data})}
+      else{id=`V-${String(Math.max(...VENDORS.map(x=>+x.id.slice(2)))+1).padStart(2,'0')}`;VENDORS.push({id,...data})}
       closeModal();toast(editId?'Vendor updated.':`${name} added.`);
       if(after)after(id);else{render();if(editId)openVendor(editId)}};
   });
