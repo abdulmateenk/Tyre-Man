@@ -12,12 +12,13 @@ import { fileURLToPath } from 'node:url';
 
 const username = (process.env.ERP_USERNAME || 'admin').trim().toLowerCase();
 const name = (process.env.ERP_DISPLAY_NAME || 'Owner').trim();
-const password = process.env.ERP_PASSWORD;
+// strip a trailing line break that can sneak in when pasting into a settings page
+const password = (process.env.ERP_PASSWORD || '').replace(/[\r\n]+$/, '');
 let hash = (process.env.ERP_PASSWORD_HASH || '').trim().toLowerCase();
 
 if (password) hash = createHash('sha256').update(password, 'utf8').digest('hex');
 if (!/^[0-9a-f]{64}$/.test(hash)) {
-  console.error('Set ERP_PASSWORD (or ERP_PASSWORD_HASH as 64 hex characters) before building.');
+  console.error('ERP_PASSWORD is empty. Add it under Settings → Secrets and variables → Actions (Repository secrets), named exactly ERP_PASSWORD, then re-run this workflow.');
   process.exit(1);
 }
 if (password && password.length < 8) console.warn('Warning: ERP_PASSWORD is shorter than 8 characters.');
