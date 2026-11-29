@@ -61,7 +61,6 @@ button{font-family:var(--font)}
 .nav a svg{width:19px;height:19px;flex:none}
 .brand-btn{margin-bottom:12px;display:flex;align-items:center;gap:10px;border:1px solid var(--rail-line);background:none;color:var(--rail-hi);font:600 14px var(--font);padding:10px 12px;border-radius:8px;cursor:pointer}
 .brand-btn:hover{background:var(--rail-hover)}
-.brand-btn .swatch{width:18px;height:18px;border-radius:5px;background:var(--accent);flex:none;box-shadow:0 0 0 2px var(--rail-hi)}
 .rail-foot{font-size:12.5px;color:var(--rail-mute);padding:14px 12px 0;border-top:1px solid var(--rail-line);line-height:1.6}
 
 /* title bar */
@@ -212,13 +211,6 @@ tfoot td{font-weight:700;border-top:2px solid var(--line);border-bottom:0;paddin
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:11px 16px;border-radius:8px;font-size:14px;z-index:80;display:none;max-width:calc(100% - 32px)}
 .empty{padding:28px;text-align:center;color:var(--ink-3)}
 .more{display:flex;justify-content:center;padding-top:16px}
-.swatches{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.swatches button{width:36px;height:36px;border-radius:8px;border:2px solid transparent;cursor:pointer;padding:0}
-.swatches button.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface) inset}
-.swatches input[type=color]{width:46px;height:36px;padding:2px;cursor:pointer}
-.choice{display:flex;gap:8px;flex-wrap:wrap}
-.choice button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:8px 14px;font:500 14px var(--font);cursor:pointer}
-.choice button.on{border-color:var(--accent-mark);background:var(--accent-soft);font-weight:600}
 
 /* sign-in */
 body.locked .app,body.locked .bnav{display:none}
@@ -241,8 +233,7 @@ body.locked .login{display:flex}
 .login .err{margin:0;min-height:0}
 .login .btn{height:48px;font-size:16px;width:100%}
 .login .btn:disabled{opacity:.6;cursor:wait}
-.login-note{margin:2px 0 0;font-size:12.5px;color:var(--ink-3);text-align:center}
-.signout{margin-top:0}
+.signout{margin-top:auto}
 /* quick actions */
 .quick{flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px}
 .quick-search{flex:1;min-width:260px;display:flex;align-items:center;gap:10px;background:var(--surface-2);border-radius:10px;padding:0 14px;border:1px solid transparent}
@@ -331,4 +322,3 @@ body.locked .login{display:flex}
 @media (max-width:760px){.a-line{grid-template-columns:1fr 1fr!important}.a-line label:first-child{grid-column:1/-1}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
-#bBrand{margin-top:auto}

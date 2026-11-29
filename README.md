@@ -59,8 +59,6 @@ Works on desktop and phones. Under 760 px wide it switches to a mobile layout wi
 | **Transactions** | Every sale, purchase, delivery charge, expense and claim, filterable and copyable to Excel. |
 | **Financials** | Profit and loss for tyres, rims, oils & parts and services, using real landed cost, oldest stock first. Delivery, claims and running costs are separate lines. Also by channel, by month, and money owed. |
 
-**Brand & theme** (bottom of the menu): business name, logo, brand colour, menu style and light or dark page. In this prototype these settings are saved only in the browser.
-
 **On hold:** the Shipments screen (container landed-cost breakdown and sell-through). It's hidden from the menu until after the client meeting; its code (`vShipments` in `js/app.js`) is kept.
 
 ## Files
@@ -82,7 +80,7 @@ assets/tyreman-logo.png         logo, also the default brand logo
 - **Stock model:** each receipt creates *lots* with a landed unit cost. Sales consume lots oldest first (`take()`), so the cost of goods in every report is the real landed cost.
 - **Vendor ledger:** bills are in `payments`, money paid out is in `vpay`. `venBal(id)` gives the balance. `recordVendorPayment()` pays the given bill first, then the oldest bills.
 - **Screens:** `vDashboard`, `vInventory`, `vOrders`, `vDeliveries`, `vCustomers`, `vVendors`, `vLedger`, `vFinancials`.
-- **Forms:** `modalAddStock`, `modalSale`, `modalExpense`, `modalVendor`, `modalPayVendor`, `modalBrand`.
+- **Forms:** `modalAddStock`, `modalSale`, `modalExpense`, `modalVendor`, `modalPayVendor`.
 
 ## Next: live build
 

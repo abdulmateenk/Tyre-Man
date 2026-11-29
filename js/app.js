@@ -274,9 +274,8 @@ const BOTTOM=['dashboard','inventory','orders','financials'];
 function renderNav(){
   $('#nav').innerHTML=VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}" ${S.view===k?'aria-current="page"':''}>${svg(ic)}${l}</a>`).join('');
   $('#bnav').innerHTML=BOTTOM.map(k=>{const v=VIEWS.find(x=>x[0]===k);return `<a href="#${k}" class="${S.view===k?'on':''}">${svg(v[3])}${v[2]}</a>`}).join('')+`<button id="bMoreNav" class="${BOTTOM.includes(S.view)?'':'on'}">${svg('<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>')}More</button>`;
-  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+`<button class="row" id="bBrand2">${svg('<circle cx="10" cy="10" r="7"/><circle cx="7" cy="8" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="13.5" cy="11.5" r="1"/>')}Brand &amp; theme</button><button class="row" id="bSignOut2">${svg('<path d="M8 4H4v12h4M13 6l4 4-4 4M17 10H8"/>')}Sign out</button>`;
+  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+`<button class="row" id="bSignOut2">${svg('<path d="M8 4H4v12h4M13 6l4 4-4 4M17 10H8"/>')}Sign out</button>`;
   $('#bMoreNav').onclick=()=>$('#sheet').classList.add('open');
-  $('#bBrand2').onclick=()=>{$('#sheet').classList.remove('open');modalBrand()};
   $('#bSignOut2').onclick=signOut;
 }
 function renderFilters(){
@@ -916,10 +915,8 @@ function modalExpense(){
 
 /* ================= brand & theme ================= */
 const BRAND_DEFAULT={name:'Tyre Man',sub:'Online Enterprises',color:'#f5c400',logo:TM_LOGO,rail:'dark',mode:'light'};
-let BRAND={...BRAND_DEFAULT};
-try{const saved=JSON.parse(localStorage.getItem('tyreman-brand')||'null');if(saved)BRAND={...BRAND,...saved}}catch(_){}
+const BRAND={...BRAND_DEFAULT};
 const HOST_THEME=document.documentElement.getAttribute('data-theme');
-const PRESETS=[['Tyre Man yellow','#f5c400'],['Amber','#f29f05'],['Racing red','#c8102e'],['Orange','#e3611c'],['Royal blue','#1f5fd1'],['Emerald','#11815a'],['Teal','#0f7c8a'],['Purple','#6d2fb8'],['Graphite','#2b2f36'],['Black','#0d0d0d']];
 const hex2rgb=h=>{h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');return[0,2,4].map(i=>parseInt(h.slice(i,i+2),16))};
 const rgb2hex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
 const lum=h=>{const c=hex2rgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
@@ -938,40 +935,7 @@ function applyBrand(){
   $$('.bmark').forEach(e=>e.innerHTML=BRAND.logo?`<img src="${BRAND.logo}" alt="${esc(BRAND.name)} logo">`:esc((words[0][0]+(words[1]?words[1][0]:'')).toUpperCase()));
   document.title=`${BRAND.name||'Tyre Man'} ERP`;
   const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=BRAND.rail==='white'?'#ffffff':BRAND.rail==='brand'?c:'#0d0d0d';
-  try{localStorage.setItem('tyreman-brand',JSON.stringify(BRAND))}catch(_){}
 }
-function modalBrand(){
-  const draft={...BRAND};
-  const draw=()=>{
-    $('#modal').innerHTML=`<h3>Brand &amp; theme</h3><div class="note" style="margin:0">Your name, logo and colour show on the menu, buttons, highlights and the top bar.</div>
-    <form class="form" id="f" onsubmit="return false">
-      <label>Business name<input id="br_name" value="${esc(draft.name)}" maxlength="40"></label>
-      <label>Line under the name<input id="br_sub" value="${esc(draft.sub)}" maxlength="40"></label>
-      <label class="full">Logo <span class="muted" style="font-weight:400">PNG, JPG or SVG, square works best</span>
-        <span style="display:flex;gap:10px;align-items:center"><span class="brand-mark" style="width:46px;height:46px">${draft.logo?`<img src="${draft.logo}" alt="">`:'–'}</span><input id="br_logo" type="file" accept="image/*" style="height:auto;flex:1;min-width:0">${draft.logo?'<button type="button" class="btn sm" id="br_nologo">Remove</button>':''}</span></label>
-      <div class="full"><div style="font-size:13.5px;font-weight:600;color:var(--ink-2);margin-bottom:8px">Brand colour</div>
-        <div class="swatches">${PRESETS.map(([n,c])=>`<button type="button" title="${n}" aria-label="${n}" data-c="${c}" class="${draft.color.toLowerCase()===c?'on':''}" style="background:${c}"></button>`).join('')}<input type="color" id="br_color" value="${draft.color}" aria-label="Custom colour"></div></div>
-      <div class="full"><div style="font-size:13.5px;font-weight:600;color:var(--ink-2);margin-bottom:8px">Side menu</div>
-        <div class="choice">${[['dark','Black'],['white','White'],['brand','Brand colour']].map(([k,l])=>`<button type="button" data-railopt="${k}" class="${draft.rail===k?'on':''}">${l}</button>`).join('')}</div></div>
-      <div class="full"><div style="font-size:13.5px;font-weight:600;color:var(--ink-2);margin-bottom:8px">Page appearance</div>
-        <div class="choice">${[['light','Light'],['dark','Dark'],['auto','Match my device']].map(([k,l])=>`<button type="button" data-mode="${k}" class="${draft.mode===k?'on':''}">${l}</button>`).join('')}</div></div>
-    </form>
-    <div class="m-foot" style="margin-top:20px"><button class="btn" id="br_reset">Reset</button><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save brand</button></div>`;
-    const live=()=>{const keep=BRAND;BRAND=draft;applyBrand();BRAND=keep};
-    $('#br_name').oninput=e=>{draft.name=e.target.value;live()};$('#br_sub').oninput=e=>{draft.sub=e.target.value;live()};
-    $('#br_color').oninput=e=>{draft.color=e.target.value;live()};
-    $$('.swatches button').forEach(b=>b.onclick=()=>{draft.color=b.dataset.c;live();draw()});
-    $$('[data-railopt]').forEach(b=>b.onclick=()=>{draft.rail=b.dataset.railopt;live();draw()});
-    $$('[data-mode]').forEach(b=>b.onclick=()=>{draft.mode=b.dataset.mode;live();draw()});
-    $('#br_logo').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>1.5e6){toast('Logo is too large. Use an image under 1.5 MB.');return}const r=new FileReader();r.onload=()=>{draft.logo=r.result;live();draw()};r.readAsDataURL(f)};
-    const nl=$('#br_nologo');if(nl)nl.onclick=()=>{draft.logo=null;live();draw()};
-    $('#br_reset').onclick=()=>{Object.assign(draft,BRAND_DEFAULT);live();draw()};
-    $('#mCancel').onclick=closeModal;
-    $('#mSave').onclick=()=>{BRAND={...draft};closeModal();toast('Brand saved on this browser.');render()};
-  };
-  $('#ov').classList.add('open');draw();
-}
-
 /* ================= render & events ================= */
 function render(){
   const v=VIEWS.find(x=>x[0]===S.view);$('#title').textContent=v[1];
@@ -1015,10 +979,9 @@ document.addEventListener('keydown',e=>{
 const tip=$('#tip');
 document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]');if(!t){tip.style.opacity=0;return}tip.textContent=t.dataset.tip;tip.style.opacity=1;const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+'px';tip.style.top=y+'px'});
 let lastW=CW();addEventListener('resize',()=>{if(CW()!==lastW){lastW=CW();render()}});
-$('#bBrand').onclick=modalBrand;
 function route(){const h=location.hash.slice(1);S.view=VIEWS.some(v=>v[0]===h)?h:'dashboard';S.limit=40;closeDrawer();render();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
-/* ================= sign-in (prototype) =================
+/* ================= sign-in =================
    Front-end only: this stops casual access, not a determined person, because the code runs in the browser.
    Passwords are stored as SHA-256 hashes, never as plain text. Real accounts and hashing move to the server in the live build. */
 // Accounts come from js/config.js, which scripts/build-config.mjs writes from environment variables at deploy time.
