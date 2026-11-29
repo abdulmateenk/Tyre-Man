@@ -274,8 +274,9 @@ const BOTTOM=['dashboard','inventory','orders','financials'];
 function renderNav(){
   $('#nav').innerHTML=VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}" ${S.view===k?'aria-current="page"':''}>${svg(ic)}${l}</a>`).join('');
   $('#bnav').innerHTML=BOTTOM.map(k=>{const v=VIEWS.find(x=>x[0]===k);return `<a href="#${k}" class="${S.view===k?'on':''}">${svg(v[3])}${v[2]}</a>`}).join('')+`<button id="bMoreNav" class="${BOTTOM.includes(S.view)?'':'on'}">${svg('<circle cx="4" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="16" cy="10" r="1.4"/>')}More</button>`;
-  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+``;
+  $('#sheetIn').innerHTML='<div class="grab"></div>'+VIEWS.map(([k,l,,ic])=>`<a href="#${k}" class="${S.view===k?'on':''}">${svg(ic)}${l}</a>`).join('')+`<button class="row" id="bSignOut2">${svg('<path d="M8 4H4v12h4M13 6l4 4-4 4M17 10H8"/>')}Sign out</button>`;
   $('#bMoreNav').onclick=()=>$('#sheet').classList.add('open');
+  $('#bSignOut2').onclick=signOut;
 }
 function renderFilters(){
   const showCat=['dashboard','orders','financials','ledger'].includes(S.view);
@@ -1060,5 +1061,55 @@ document.addEventListener('mousemove',e=>{const t=e.target.closest('[data-tip]')
 let lastW=CW();addEventListener('resize',()=>{if(CW()!==lastW){lastW=CW();render()}});
 function route(){const h=location.hash.slice(1);S.view=VIEWS.some(v=>v[0]===h)?h:'dashboard';S.limit=40;closeDrawer();render();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
+/* ================= sign-in =================
+   Front-end only: this stops casual access, not a determined person, because the code runs in the browser.
+   Passwords are stored as SHA-256 hashes, never as plain text. Real accounts and hashing move to the server in the live build. */
+// Accounts come from js/config.js, which scripts/build-config.mjs writes from environment variables at deploy time.
+// If there is no config file (local preview), a demo account is used: admin / tyreman2026.
+const DEMO_USERS=[{username:'admin',name:'Owner (demo)',hash:'3bb5d4657dd3481e2cad3100c43e040300c30f30a4e8fa5bc72f4c66285bf5b9'}];
+const USERS=(window.ERP_CONFIG&&Array.isArray(window.ERP_CONFIG.users)&&window.ERP_CONFIG.users.length)?window.ERP_CONFIG.users:DEMO_USERS;
+function sha256hex(str){
+  if(window.crypto&&crypto.subtle&&window.isSecureContext)return crypto.subtle.digest('SHA-256',new TextEncoder().encode(str)).then(b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''));
+  // fallback for browsers without Web Crypto (e.g. some file:// cases)
+  const K=[],H=[];let n=2;const isP=x=>{for(let f=2;f*f<=x;f++)if(x%f===0)return false;return true};const frac=x=>((x-Math.floor(x))*4294967296)|0;
+  for(let i=0;i<64;n++)if(isP(n)){if(i<8)H[i]=frac(Math.pow(n,1/2));K[i++]=frac(Math.pow(n,1/3))}
+  const bytes=[...new TextEncoder().encode(str)],l=bytes.length*8;bytes.push(128);while(bytes.length%64!==56)bytes.push(0);for(let i=7;i>=0;i--)bytes.push(i>3?0:(l>>>(i*8))&255);
+  const r=(x,y)=>(x>>>y)|(x<<(32-y));
+  for(let o=0;o<bytes.length;o+=64){const w=[];for(let i=0;i<16;i++)w[i]=(bytes[o+i*4]<<24)|(bytes[o+i*4+1]<<16)|(bytes[o+i*4+2]<<8)|bytes[o+i*4+3];
+    for(let i=16;i<64;i++){const s0=r(w[i-15],7)^r(w[i-15],18)^(w[i-15]>>>3),s1=r(w[i-2],17)^r(w[i-2],19)^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)|0}
+    let[a,b,c,d,e,f,g,h]=H;
+    for(let i=0;i<64;i++){const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))|0;h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
+    [a,b,c,d,e,f,g,h].forEach((v,i)=>H[i]=(H[i]+v)|0)}
+  return Promise.resolve(H.map(v=>(v>>>0).toString(16).padStart(8,'0')).join(''));
+}
+const SESSION_KEY='tyreman-session';
+function getSession(){for(const st of[sessionStorage,localStorage]){try{const v=JSON.parse(st.getItem(SESSION_KEY)||'null');if(v&&v.username&&USERS.some(u=>u.username===v.username))return v}catch(_){}}return null}
+function startApp(sess){
+  document.body.classList.remove('locked');
+  $('#whoami').textContent=`Signed in as ${sess.name}`;
+  if(!window._started){window._started=true;route()}
+}
+function signOut(){
+  try{sessionStorage.removeItem(SESSION_KEY);localStorage.removeItem(SESSION_KEY)}catch(_){}
+  closeModal();closeDrawer();$('#sheet').classList.remove('open');
+  document.body.classList.add('locked');$('#lgPass').value='';$('#lgErr').textContent='';$('#lgUser').focus();
+}
+let failed=0,lockUntil=0;
+$('#lgShow').onclick=()=>{const i=$('#lgPass'),show=i.type==='password';i.type=show?'text':'password';$('#lgShow').textContent=show?'Hide':'Show';$('#lgShow').setAttribute('aria-pressed',show);$('#lgShow').setAttribute('aria-label',show?'Hide password':'Show password')};
+$('#loginForm').onsubmit=async e=>{
+  e.preventDefault();const err=$('#lgErr');
+  if(Date.now()<lockUntil){err.textContent=`Too many attempts. Try again in ${Math.ceil((lockUntil-Date.now())/1000)} seconds.`;return}
+  const u=$('#lgUser').value.trim().toLowerCase(),p=$('#lgPass').value;
+  if(!u||!p){err.textContent='Enter your username and password.';return}
+  $('#lgBtn').disabled=true;
+  const h=await sha256hex(p);const user=USERS.find(x=>x.username===u&&x.hash===h);
+  $('#lgBtn').disabled=false;
+  if(!user){failed++;if(failed>=5){lockUntil=Date.now()+30000;failed=0;err.textContent='Too many attempts. Wait 30 seconds and try again.'}else err.textContent='Username or password is wrong. Check and try again.';$('#lgPass').select();return}
+  failed=0;err.textContent='';
+  const sess={username:user.username,name:user.name,at:Date.now()};
+  try{($('#lgKeep').checked?localStorage:sessionStorage).setItem(SESSION_KEY,JSON.stringify(sess))}catch(_){}
+  startApp(sess);
+};
+$('#bSignOut').onclick=signOut;
 applyBrand();
-route();
+{const sess=getSession();if(sess)startApp(sess);else $('#lgUser').focus()}

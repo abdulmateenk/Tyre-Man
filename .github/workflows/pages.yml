@@ -1,0 +1,45 @@
+# Publishes the ERP to GitHub Pages. The sign-in password comes from repository secrets:
+#   Settings → Secrets and variables → Actions → New repository secret
+#     ERP_PASSWORD   (required; a repository secret or variable)
+#     ERP_USERNAME   (optional, default "admin")
+# Then: Settings → Pages → Source: "GitHub Actions".
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Write sign-in config from secrets
+        env:
+          # read from repository secrets first, then from repository variables
+          ERP_USERNAME: ${{ secrets.ERP_USERNAME || vars.ERP_USERNAME }}
+          ERP_PASSWORD: ${{ secrets.ERP_PASSWORD || vars.ERP_PASSWORD }}
+          ERP_PASSWORD_HASH: ${{ secrets.ERP_PASSWORD_HASH || vars.ERP_PASSWORD_HASH }}
+        run: node scripts/build-config.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deployment
+        uses: actions/deploy-pages@v4
