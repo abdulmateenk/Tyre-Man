@@ -454,3 +454,18 @@ td.empty{text-align:center;padding:28px 14px;color:var(--ink-3)}
   .inv-t th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .inv-head img{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* accounts */
+.acc-total{font-size:22px}
+.acc-h{display:flex;justify-content:space-between;font-size:14px;margin:8px 0 0}
+.linkbtn{border:0;background:none;padding:0;text-align:left;font:500 15px var(--font);color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--line)}
+.acct-head{display:flex;flex-direction:column;margin-bottom:12px;font-size:13.5px;color:var(--ink-2)}
+.acct-head b{font-size:17px;color:var(--ink)}
+.acct-wrap{overflow-x:auto}
+table.acct{min-width:760px;font-size:13.5px}
+table.acct th,table.acct td{border:1px solid var(--line);border-radius:0!important;padding:7px 9px;white-space:nowrap}
+table.acct td:nth-child(3){white-space:normal;min-width:220px}
+table.acct tr.item td{color:var(--ink-2);font-size:12.5px;padding-top:3px;padding-bottom:3px}
+table.acct tr.tot td{font-weight:700;background:var(--surface-2)}
+.mi-line{display:grid;grid-template-columns:2fr 1.2fr .7fr 1fr 1fr auto;gap:8px;align-items:end;margin-bottom:8px}
+@media(max-width:760px){.mi-line{grid-template-columns:1fr 1fr}}
