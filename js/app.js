@@ -433,6 +433,7 @@ function vDashboard(){
     <a class="t-stat" href="#deliveries" data-today="send"><span>Orders to send</span><b class="${toSend?'warn-t':''}">${toSend}</b><small>packed, not dispatched</small></a>
     <a class="t-stat" href="#customers" data-today="owed"><span>To collect</span><b>${rs(toCollect)}</b><small>customers, dealers and couriers</small></a>
   </div>
+  ${accountsCards()}
   <div class="grid g-4">
     ${kpi('Sales',rs(X.rev),delta(X.rev,PX.rev)||`${T.n} orders · ${periodName()}`,'hl')}
     ${kpi('Net profit',`<span class="${X.net<0?'neg':''}">${rs(X.net)}</span>`,delta(X.net,PX.net)||`${pf(pct(X.net,X.rev))} of sales, after all costs`)}
@@ -558,10 +559,10 @@ function vOrders(){
   <div class="toolbar"><input type="search" id="oq" placeholder="Search customer, car, city or tyre size" value="${esc(S.ordQ)}" aria-label="Search orders">
     <select id="oc" aria-label="Channel"><option value="All">All channels</option>${CHANNELS.map(c=>`<option ${S.ordCh===c?'selected':''}>${c}</option>`).join('')}</select>
     <select id="op" aria-label="Payment"><option value="All">All payments</option>${['Paid','Partial','Unpaid','With courier','Not collected','Returned','Voided'].map(c=>`<option ${S.ordPay===c?'selected':''}>${c}</option>`).join('')}</select>
-    <div class="r"><button class="btn" id="bDlOrd">Download Excel</button><button class="btn pri" id="bSale">+ New sale</button></div></div>
+    <div class="r"><button class="btn" id="bDlOrd">Download Excel</button><button class="btn" id="bManual">+ Manual invoice</button><button class="btn pri" id="bSale">+ New sale</button></div></div>
   <div class="summary"><span>Orders <b>${O.length}</b></span><span>Billed <b>${rs(tot)}</b></span><span>Received <b>${rs(paid)}</b></span><span>Still owed <b class="${tot-paid>0?'neg':''}">${rs(tot-paid)}</b></span><span>Gross profit <b>${rs(gp)}</b></span></div>
   <div class="tbl-wrap"><table class="rt"><thead><tr><th>Customer</th><th>City</th><th>Car</th><th>Items</th><th class="n">Amount</th><th>Payment</th></tr></thead><tbody>
-  ${O.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${o.channel} · ${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Car',esc(o.car))}${td('Items',`<div class="clip">${esc(o.lines.filter(l=>l.cat!=='Services').map(l=>(l.qty>1?l.qty+'× ':'')+l.desc).join(', '))}</div>`)}${td('Amount',o.voided?`<s class="muted">${rs(o.voided.revenue)}</s>`:`<b>${rs(o.revenue||o.returned?.revenue||0)}</b>`,'n')}${td('Payment',payPill(o.payStatus))}</tr>`).join('')||emptyRow(7,'No orders match these filters.','<button class="btn sm" data-clear="orders">Clear filters</button><button class="btn sm pri" data-newsale>+ New sale</button>')}
+  ${O.slice(0,S.limit).map(o=>`<tr class="click" tabindex="0" data-order="${o.id}">${td('Order',`${esc(o.customer)}<span class="sub-line">${o.channel} · ${fds(o.date)}</span>`,'t')}${td('City',esc(o.city))}${td('Car',esc(o.car))}${td('Items',`<div class="clip">${esc(o.lines.filter(l=>l.cat!=='Services').map(l=>(l.qty>1?l.qty+'× ':'')+l.desc).join(', '))}</div>`)}${td('Amount',o.voided?`<s class="muted">${rs(o.voided.revenue)}</s>`:`<b>${rs(o.revenue||o.returned?.revenue||0)}</b>`,'n')}${td('Payment',payPill(o.payStatus)+(o.voided?'':` <button class="btn sm" data-inv="${o.id}">Invoice</button>`))}</tr>`).join('')||emptyRow(7,'No orders match these filters.','<button class="btn sm" data-clear="orders">Clear filters</button><button class="btn sm pri" data-newsale>+ New sale</button>')}
   </tbody></table></div>${O.length>S.limit?`<div class="more"><button class="btn" id="bMore">Show more (${O.length-S.limit} left)</button></div>`:''}</div>`;
 }
 
@@ -728,7 +729,7 @@ const skuLabel=s=>s.cat==='Tyres'?`${s.brand} ${s.size} ${s.name}`:`${s.brand} $
 /* ================= vendors: ledger, screens, add inventory ================= */
 const venBills=id=>payments.filter(p=>p.vendor===id&&p.date<=TODAY);
 const venPays=id=>vpay.filter(p=>p.vendor===id&&p.date<=TODAY);
-const venBal=id=>venBills(id).reduce((s,p)=>s+p.amount,0)-venPays(id).reduce((s,p)=>s+p.amount,0);
+let venBal=id=>venBills(id).reduce((s,p)=>s+p.amount,0)-venPays(id).reduce((s,p)=>s+p.amount,0);
 function venItems(id){
   const m={};
   ships.filter(sh=>sh.vendor===id).forEach(sh=>sh.lines.forEach(lid=>{const l=lots.find(x=>x.id===lid);if(l.date>TODAY)return;const x=m[l.sku]=m[l.sku]||{sku:l.sku,units:0,last:'',base:0};x.units+=l.qty;if(l.date>=x.last){x.last=l.date;x.base=l.base??l.unit}}));
@@ -775,7 +776,7 @@ function openVendor(id){
   <div class="stats"><div class="stat"><div class="l">Total billed</div><div class="v">${rsK(bills.reduce((s,e)=>s+e.dr,0))}</div></div><div class="stat"><div class="l">Total paid</div><div class="v">${rsK(pays.reduce((s,e)=>s+e.cr,0))}</div></div><div class="stat" style="grid-column:span 2"><div class="l">Balance you owe</div><div class="v ${bal>1?'neg':''}">${rs(Math.max(0,bal))}</div></div></div>
   <div class="m-foot" style="justify-content:flex-start"><button class="btn pri" id="vPay" ${bal>1?'':'disabled style="opacity:.5"'}>Record payment</button>${COST_TYPES.includes(v.type)?'':'<button class="btn" id="vStock">+ Add inventory from this vendor</button>'}<button class="btn" id="vEdit">Edit details</button></div>
   ${items.length?`<h4>Items they supply</h4><table class="rt"><thead><tr><th>Item</th><th class="n">Units bought</th><th class="n">Last price / unit</th><th>Last bought</th></tr></thead><tbody>${items.map(i=>`<tr class="click" tabindex="0" data-sku="${i.sku}">${td('',esc(skuName(SKU(i.sku))),'t')}${td('Units bought',nf.format(i.units),'n')}${td('Last price / unit',rs(i.base),'n')}${td('Last bought',fds(i.last))}</tr>`).join('')}</tbody></table>`:''}
-  <h4>Vendor ledger</h4>
+  <h4>Vendor ledger</h4><button class="btn sm" data-ledger="v|${id}">Open accounts ledger</button>
   <table class="rt"><thead><tr><th>Details</th><th class="n">Bill</th><th class="n">Paid</th><th class="n">Balance</th></tr></thead><tbody>
   ${[...E].reverse().map(e=>`<tr>${td('',`${esc(e.desc)}<span class="sub-line">${fd(e.date)}</span>`,'t')}${td('Bill',e.dr?rs(e.dr):'','n')}${td('Paid',e.cr?rs(e.cr):'','n')}${td('Balance',rs(e.bal),'n '+(e.bal>1?'neg':''))}</tr>`).join('')||'<tr><td colspan="5" class="empty">No bills or payments yet.</td></tr>'}
   </tbody></table>`;
@@ -1424,7 +1425,7 @@ function render(){
   const fab=$('#fab');const fabMode=S.view==='inventory'||S.view==='vendors'?'stock':['dashboard','orders','customers','deliveries'].includes(S.view)?'sale':'';
   fab.hidden=!fabMode;fab.textContent=fabMode==='stock'?'+ Add inventory':'+ New sale';fab.onclick=()=>fabMode==='stock'?modalAddStock():modalSale();
   renderNav();renderFilters();
-  $('#view').innerHTML=({dashboard:vDashboard,shipments:vShipments,inventory:vInventory,orders:vOrders,deliveries:vDeliveries,ledger:vLedger,financials:vFinancials,customers:vCustomers,vendors:vVendors})[S.view]();
+  $('#view').innerHTML=({dashboard:vDashboard,shipments:vShipments,inventory:vInventory,orders:vOrders,deliveries:vDeliveries,ledger:vLedger,financials:vFinancials,customers:vCustomers,vendors:vVendors,parties:vParties})[S.view]();
   bind();
 }
 function bind(){
@@ -1527,4 +1528,4 @@ $('#loginForm').onsubmit=async e=>{
 };
 $('#bSignOut').onclick=signOut;$('#bData').onclick=modalData;initSearch();
 applyBrand();
-{const sess=getSession();if(sess)startApp(sess);else $('#lgUser').focus()}
+{const sess=getSession();if(sess)addEventListener('DOMContentLoaded',()=>startApp(sess));else $('#lgUser').focus()}
