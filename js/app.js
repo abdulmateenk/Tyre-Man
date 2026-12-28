@@ -302,13 +302,13 @@ function renderNav(){
 }
 function renderFilters(){
   const showCat=['dashboard','orders','financials','ledger'].includes(S.view);
-  const showPeriod=!['inventory','shipments'].includes(S.view);
+  const showPeriod=!['inventory','shipments','parties'].includes(S.view);
   let h='';
   if(showPeriod){
     h+=`<select id="fPeriod" aria-label="Period">${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${S.period===k?'selected':''}>${v[0]}</option>`).join('')}</select>`;
     if(S.period==='custom')h+=`<input type="date" id="fFrom" aria-label="From date" value="${S.from}" min="2026-07-01" max="${TODAY}"><input type="date" id="fTo" aria-label="To date" value="${S.to}" min="2026-07-01" max="${TODAY}">`;
   }
-  if(showCat)h+=`<div class="seg" role="group" aria-label="Category">${['All',...CATS].map(c=>`<button data-cat="${c}" class="${S.cat===c?'on':''}" aria-pressed="${S.cat===c}">${c!=='All'?`<i class="dot" style="background:${CATC[c]}"></i>`:''}${c}</button>`).join('')}</div>`;
+  if(showCat)h+=`<div class="seg" role="group" aria-label="Category">${['All',...CATS].map(c=>`<button data-cat="${c}" class="${S.cat===c?'on':''}" aria-pressed="${S.cat===c}">${c}</button>`).join('')}</div>`;
   $('#filters').innerHTML=h;$('#filters').style.display=h?'':'none';
   const fp=$('#fPeriod');if(fp)fp.onchange=e=>{S.period=e.target.value;if(S.period!=='custom'){S.from=PERIODS[S.period][1];S.to=PERIODS[S.period][2]}render()};
   if($('#fFrom')){$('#fFrom').onchange=e=>{S.from=e.target.value||START;render()};$('#fTo').onchange=e=>{S.to=e.target.value||TODAY;render()}}
@@ -1175,21 +1175,25 @@ function modalSale(pre={}){
 /* ================= invoice ================= */
 const SHOP={name:'Tyre Man',sub:'Online Enterprises',address:'24th Commercial Street, DHA Phase II Ext, Karachi',phone:'0344-4466444',instagram:'@tyremanonline'};
 function invoiceHTML(o){
-  const items=o.lines.map(l=>({d:l.desc,q:liveQty(l),p:l.price})).filter(x=>x.q>0);const sub=items.reduce((s,x)=>s+x.q*x.p,0);
-  return `<div class="invoice">
-    <div class="inv-head"><img src="assets/tyreman-logo.png" alt="" width="64" height="64"><div><b>${SHOP.name}</b><span>${SHOP.sub}</span><span>${SHOP.address}</span><span>${SHOP.phone} · Instagram ${SHOP.instagram}</span></div>
-      <div class="inv-no"><b>Invoice</b><span>${o.id}</span><span>${fd(o.date)}</span></div></div>
-    <div class="inv-to"><div><span class="muted">Bill to</span><b>${esc(o.customer)}</b>${hasPhone(o.phone)?`<span>${esc(o.phone)}</span>`:''}<span>${esc(o.city)}</span></div>${o.car!=='—'?`<div><span class="muted">Vehicle</span><b>${esc(o.car)}</b></div>`:''}${o.voided?'<div><b class="neg">VOIDED</b></div>':''}</div>
-    <table class="inv-t"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Amount</th></tr></thead><tbody>
-      ${items.map(x=>`<tr><td>${esc(x.d)}</td><td class="n">${x.q}</td><td class="n">${rs(x.p)}</td><td class="n">${rs(x.q*x.p)}</td></tr>`).join('')}</tbody></table>
-    <div class="inv-sum"><span>Subtotal</span><b>${rs(sub)}</b>${o.discount?`<span>Discount</span><b>−${rs(Math.min(o.discount,sub))}</b>`:''}<span class="big">Total</span><b class="big">${rs(o.revenue)}</b><span>Paid</span><b>${rs(o.paid)}</b><span>Balance</span><b class="${dueOf(o)>0?'neg':''}">${rs(dueOf(o))}</b></div>
-    <p class="inv-foot">Payment: ${esc(o.pay)}${o.delivery&&o.delivery.courier!=='—'?` · Delivery: ${esc(o.delivery.courier)}${o.delivery.cn!=='—'?' '+o.delivery.cn:''}`:''}<br>Thank you for your business.</p></div>`;
+  const items=o.lines.map(l=>({d:l.desc,c:l.cat,q:liveQty(l),p:l.price})).filter(x=>x.q>0);const sub=items.reduce((s,x)=>s+x.q*x.p,0),due=dueOf(o);
+  return `<div class="inv">
+    <div class="inv-band"><img src="assets/tyreman-logo.png" alt="" width="84" height="84"><div class="inv-brand"><b>TYRE <em>MAN</em></b><span>${SHOP.sub}</span></div><div class="inv-title"><b>INVOICE</b><span>${o.id}</span><span>${fd(o.date)}</span></div></div>
+    <div class="inv-body">
+      <div class="inv-meta"><div><small>Bill to</small><b>${esc(o.customer)}</b>${hasPhone(o.phone)?`<span>${esc(o.phone)}</span>`:''}<span>${esc(o.city)}</span></div>
+        <div><small>Details</small><span>Payment: ${esc(o.pay)}</span>${o.car!=='—'?`<span>Vehicle: ${esc(o.car)}</span>`:''}${o.delivery&&o.delivery.courier!=='—'?`<span>Delivery: ${esc(o.delivery.courier)}${o.delivery.cn!=='—'?' '+o.delivery.cn:''}</span>`:''}</div>
+        <div class="inv-stamp ${o.voided?'due':due>0?'due':'paid'}">${o.voided?'VOID':due>0?'BALANCE DUE':'PAID'}</div></div>
+      <table class="inv-items"><thead><tr><th>#</th><th>Description</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
+        ${items.map((x,k)=>`<tr><td>${k+1}</td><td>${esc(x.d)}<small>${esc(x.c)}</small></td><td class="n">${x.q}</td><td class="n">${nf.format(x.p)}</td><td class="n">${nf.format(x.q*x.p)}</td></tr>`).join('')}</tbody></table>
+      <div class="inv-totals"><span>Subtotal</span><b>${rs(sub)}</b>${o.discount?`<span>Discount</span><b>−${rs(Math.min(o.discount,sub))}</b>`:''}<span class="grand">Total</span><b class="grand">${rs(o.revenue)}</b><span>Paid</span><b>${rs(o.paid)}</b><span>Balance</span><b>${rs(due)}</b></div>
+      <div class="inv-sign"><span>Customer signature</span><span>For ${SHOP.name}</span></div>
+    </div>
+    <div class="inv-strip"><b>Thank you for your business</b><span>${SHOP.address}</span><span>${SHOP.phone} · Instagram ${SHOP.instagram}</span></div></div>`;
 }
 const invoiceText=o=>[`${SHOP.name} – Invoice ${o.id}`,fd(o.date),'',...o.lines.filter(l=>liveQty(l)>0).map(l=>`${liveQty(l)} × ${l.desc} = ${rs(liveQty(l)*l.price)}`),...(o.discount?[`Discount: −${rs(o.discount)}`]:[]),`Total: ${rs(o.revenue)}`,`Paid: ${rs(o.paid)}`,...(dueOf(o)>0?[`Balance: ${rs(dueOf(o))}`]:[]),'',`Thank you, ${SHOP.name} ${SHOP.phone}`].join('\n');
 function modalInvoice(id){
   const o=orders.find(x=>x.id===id);
   openModal(`${invoiceHTML(o)}<div class="m-foot"><button class="btn" id="mCancel">Close</button>${hasPhone(o.phone)?`<a class="btn" href="${waLink(o.phone,invoiceText(o))}" target="_blank" rel="noopener">Send on WhatsApp</a>`:`<a class="btn" href="${waLink('',invoiceText(o))}" target="_blank" rel="noopener">Share on WhatsApp</a>`}<button class="btn pri" id="iPrint">Print</button></div>`,()=>{
-    $('#mCancel').onclick=closeModal;$('#iPrint').onclick=()=>{$('#printArea').innerHTML=invoiceHTML(o);printNow('print-invoice')};$('#iPrint').focus()});
+    $('#mCancel').onclick=closeModal;$('#iPrint').onclick=()=>{$('#printArea').innerHTML=sheet(invoiceHTML(o));printNow('print-invoice')};$('#iPrint').focus()});
 }
 
 /* ================= order detail with actions ================= */

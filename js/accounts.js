@@ -42,30 +42,45 @@ function customerEntries(name){
   cpay.filter(p=>p.customer===name).forEach(p=>E.push({date:p.date,no:p.id,text:`${p.amount<0?'Refund':'Receipt'} (${p.method})`,items:[],dr:Math.max(0,-p.amount),cr:Math.max(0,p.amount),k:2}));
   return E;
 }
+const sheet=html=>`<table class="pgsheet"><thead><tr><td><div></div></td></tr></thead><tbody><tr><td>${html}</td></tr></tbody><tfoot><tr><td><div></div></td></tr></tfoot></table>`;
+function ledgerRange(){
+  const m=S.lgMode||'all';
+  if(m==='day'){const d=S.lgDay||TODAY;return[d,d,fd(d)]}
+  if(m==='month'){const k=S.lgMonth||TODAY.slice(0,7),[y,mm]=k.split('-').map(Number);return[k+'-01',`${k}-${String(new Date(Date.UTC(y,mm,0)).getUTCDate()).padStart(2,'0')}`,`${MONTHS[mm-1]} ${y}`]}
+  if(m==='year'){const y=S.lgYear||TODAY.slice(0,4);return[y+'-01-01',y+'-12-31','Year '+y]}
+  return['0000-01-01','9999-12-31','All dates'];
+}
 function ledgerData(kind,key){
   const all=(kind==='v'?vendorEntries(key):customerEntries(key)).sort((a,b)=>a.date.localeCompare(b.date)||a.k-b.k);
-  let bal=all.filter(e=>e.date<S.from).reduce((s,e)=>s+e.dr-e.cr,0);const open=bal;
-  const E=all.filter(e=>inR(e.date));E.forEach(e=>{bal+=e.dr-e.cr;e.bal=bal});
-  return{E,open,close:bal,dr:E.reduce((s,e)=>s+e.dr,0),cr:E.reduce((s,e)=>s+e.cr,0),name:kind==='v'?VEN(key).name:key};
+  const [from,to,label]=ledgerRange();
+  let bal=all.filter(e=>e.date<from).reduce((s,e)=>s+e.dr-e.cr,0);const open=bal;
+  const E=all.filter(e=>e.date>=from&&e.date<=to);E.forEach(e=>{bal+=e.dr-e.cr;e.bal=bal});
+  return{E,open,close:bal,label,dr:E.reduce((s,e)=>s+e.dr,0),cr:E.reduce((s,e)=>s+e.cr,0),name:kind==='v'?VEN(key).name:key};
+}
+function itemLines(items){
+  return [...new Set(items.map(i=>i.cat))].map(cat=>`<div class="lg-cat">${esc(cat)}</div>${items.filter(i=>i.cat===cat).map(i=>`<div class="lg-item">${esc(i.d)}${i.q!==''?` <span>${i.q}${i.r!==''?' × '+nf.format(i.r):''}</span>`:''}</div>`).join('')}`).join('');
 }
 function ledgerTable(L){
-  const sum=(label,dr,cr,bal)=>`<tr class="tot"><td colspan="5">${label}</td><td class="n">${dr}</td><td class="n">${cr}</td><td class="n">${bal}</td></tr>`;
-  return `<table class="acct"><thead><tr><th>Date</th><th>Voucher no.</th><th>Particulars</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead><tbody>
-  ${sum('Opening balance','','',drcr(L.open))}
-  ${L.E.map(e=>`<tr class="head"><td>${fd(e.date)}</td><td>${esc(e.no)}</td><td><b>${esc(e.text)}</b></td><td></td><td></td><td class="n">${amt(e.dr)}</td><td class="n">${amt(e.cr)}</td><td class="n">${drcr(e.bal)}</td></tr>
-   ${e.items.map(i=>`<tr class="item"><td></td><td></td><td>${esc(i.d)} <span class="tag">${esc(i.cat)}</span></td><td class="n">${i.q}</td><td class="n">${amt(i.r)}</td><td></td><td></td><td></td></tr>`).join('')}`).join('')}
-  ${sum('Total for the period',amt(L.dr)||'0',amt(L.cr)||'0','')}${sum('Closing balance','','',drcr(L.close))}</tbody></table>`;
+  const row=(label,dr,cr,bal)=>`<tr class="tot"><td colspan="3">${label}</td><td class="n">${dr}</td><td class="n">${cr}</td><td class="n">${bal}</td></tr>`;
+  return `<table class="acct"><thead><tr><th>Date</th><th>Voucher</th><th>Particulars</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead><tbody>
+  ${row('Opening balance','','',drcr(L.open))}
+  ${L.E.map(e=>`<tr><td>${fd(e.date)}</td><td>${esc(e.no)}</td><td><b>${esc(e.text)}</b>${S.lgItems===false?'':itemLines(e.items)}</td><td class="n">${amt(e.dr)}</td><td class="n">${amt(e.cr)}</td><td class="n">${drcr(e.bal)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">No entries for this period.</td></tr>'}
+  ${row('Total',amt(L.dr)||'0',amt(L.cr)||'0','')}${row('Closing balance','','',drcr(L.close))}</tbody></table>`;
 }
 function vParties(){
   const vendors=VENDORS.filter(v=>vendorEntries(v.id).length);
   const custs=[...new Set(orders.map(o=>o.customer))].sort();
   if(!S.party)S.party='v|'+(vendors[0]||VENDORS[0]).id;
-  const [kind,key]=S.party.split('|'),L=ledgerData(kind,key),due=kind==='v'?venBal(key):null;
+  const [kind,key]=S.party.split('|'),L=ledgerData(kind,key),due=kind==='v'?venBal(key):null,m=S.lgMode||'all';
   const opt=(val,label)=>`<option value="${esc(val)}" ${S.party===val?'selected':''}>${esc(label)}</option>`;
+  const years=[...new Set([TODAY,...orders.map(o=>o.date),...payments.map(p=>p.date)].map(d=>d.slice(0,4)))].sort().reverse();
+  const pick=m==='day'?`<input type="date" id="lgDay" value="${S.lgDay||TODAY}" aria-label="Day">`:m==='month'?`<input type="month" id="lgMonth" value="${S.lgMonth||TODAY.slice(0,7)}" aria-label="Month">`:m==='year'?`<select id="lgYear" aria-label="Year">${years.map(y=>`<option ${y===(S.lgYear||TODAY.slice(0,4))?'selected':''}>${y}</option>`).join('')}</select>`:'';
   return `<div class="card">
     <div class="toolbar"><select id="lgParty" aria-label="Account"><optgroup label="Vendors">${vendors.map(v=>opt('v|'+v.id,v.name)).join('')}</optgroup><optgroup label="Customers and dealers">${custs.map(c=>opt('c|'+c,c)).join('')}</optgroup></select>
-      <div class="r">${kind==='v'?`<button class="btn" id="lgPay">${due<0?'Receive from vendor':'Pay vendor'}</button>`:''}<button class="btn" id="lgCsv">Download Excel</button><button class="btn pri" id="lgPrint">Print</button></div></div>
-    <div class="acct-head"><b>${esc(L.name)}</b><span>${kind==='v'?'Vendor':'Customer'} ledger, ${fd(S.from)} to ${fd(S.to)}</span><span>Dr means they owe you. Cr means you owe them.</span></div>
+      <select id="lgMode" aria-label="Filter by">${[['all','All dates'],['day','By day'],['month','By month'],['year','By year']].map(([k,l])=>`<option value="${k}" ${m===k?'selected':''}>${l}</option>`).join('')}</select>${pick}
+      <label class="lg-check"><input type="checkbox" id="lgItems" ${S.lgItems===false?'':'checked'}> Show items</label>
+      <div class="r">${kind==='v'?`<button class="btn" id="lgPay">${due<0?'Receive':'Pay'}</button>`:''}<button class="btn" id="lgCsv">Excel</button><button class="btn pri" id="lgPrint">Print</button></div></div>
+    <div class="acct-head"><b>${esc(L.name)}</b><span>${kind==='v'?'Vendor':'Customer'} ledger · ${L.label} · Closing balance ${drcr(L.close)}</span></div>
     <div class="acct-wrap">${ledgerTable(L)}</div></div>`;
 }
 function vendorMoney(id){
@@ -108,11 +123,12 @@ document.addEventListener('click',e=>{
   if(lg){e.stopPropagation();closeDrawer();S.party=lg.dataset.ledger;if(location.hash==='#parties')render();else location.hash='parties';return}
   if(e.target.id==='bManual')manualInvoice();
 },true);
-document.addEventListener('change',e=>{if(e.target.id==='lgParty'){S.party=e.target.value;render()}});
+document.addEventListener('change',e=>{const k={lgParty:'party',lgMode:'lgMode',lgDay:'lgDay',lgMonth:'lgMonth',lgYear:'lgYear'}[e.target.id];
+  if(k){S[k]=e.target.value;render()}else if(e.target.id==='lgItems'){S.lgItems=e.target.checked;render()}});
 document.addEventListener('click',e=>{
   if(!['lgPay','lgCsv','lgPrint'].includes(e.target.id))return;const [kind,key]=S.party.split('|'),L=ledgerData(kind,key);
   if(e.target.id==='lgPay')return vendorMoney(key);
-  if(e.target.id==='lgPrint'){$('#printArea').innerHTML=`<div class="acct-head"><b>${SHOP.name}</b><span>${SHOP.address}</span><b>${esc(L.name)}</b><span>Ledger, ${fd(S.from)} to ${fd(S.to)}</span></div>${ledgerTable(L)}`;return printNow('print-invoice')}
+  if(e.target.id==='lgPrint'){$('#printArea').innerHTML=sheet(`<div class="lg-print"><div class="lg-head"><img src="assets/tyreman-logo.png" alt="" width="60" height="60"><div><b>${SHOP.name}</b><span>${SHOP.address}</span><span>${SHOP.phone}</span></div><div class="r"><b>${esc(L.name)}</b><span>${kind==='v'?'Vendor':'Customer'} ledger</span><span>${L.label}</span></div></div>${ledgerTable(L)}</div>`);return printNow('print-invoice')}
   const rows=[['Date','Voucher no.','Particulars','Category','Qty','Rate','Debit','Credit','Balance'],['','','Opening balance','','','','','',drcr(L.open)]];
   L.E.forEach(x=>{rows.push([x.date,x.no,x.text,'','','',Math.round(x.dr)||'',Math.round(x.cr)||'',drcr(x.bal)]);x.items.forEach(i=>rows.push(['','',i.d,i.cat,i.q,i.r===''?'':Math.round(i.r),'','','']))});
   rows.push(['','','Total','','','',Math.round(L.dr),Math.round(L.cr),''],['','','Closing balance','','','','','',drcr(L.close)]);
