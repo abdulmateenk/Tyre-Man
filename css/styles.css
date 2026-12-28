@@ -400,23 +400,44 @@ td.empty{text-align:center;padding:28px 14px;color:var(--ink-3)}
 .fab{display:none}
 
 /* ===== invoice ===== */
-.invoice{color:var(--ink);font-size:14.5px}
-.inv-head{display:flex;gap:14px;align-items:flex-start;padding-bottom:14px;border-bottom:2px solid var(--ink)}
-.inv-head img{border-radius:10px;background:#000;flex:none}
-.inv-head>div{display:flex;flex-direction:column;gap:1px;font-size:13px;color:var(--ink-2)}
-.inv-head>div b{font-size:18px;color:var(--ink)}
-.inv-no{margin-left:auto;text-align:right}
-.inv-no b{font-size:20px!important;letter-spacing:.02em}
-.inv-to{display:flex;gap:28px;flex-wrap:wrap;padding:14px 0}
-.inv-to>div{display:flex;flex-direction:column;gap:1px}
-.inv-to .muted{font-size:12px;text-transform:uppercase;letter-spacing:.05em}
-.inv-t th{background:var(--surface-2)}
-.inv-t td:first-child{white-space:normal}
-.inv-sum{display:grid;grid-template-columns:1fr auto;gap:6px 24px;margin:14px 0 0 auto;max-width:300px}
-.inv-sum span{color:var(--ink-2)}
-.inv-sum b{text-align:right}
-.inv-sum .big{font-size:17px;color:var(--ink);font-weight:700;padding-top:6px;border-top:1px solid var(--line)}
-.inv-foot{margin-top:18px;font-size:13px;color:var(--ink-3)}
+.inv{background:#fff;color:#111;font-size:14px;border:1px solid #e3e5ea;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.inv *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.inv-band{display:flex;align-items:center;gap:16px;background:#000;color:#fff;padding:18px 24px;border-bottom:7px solid #f5c400}
+.inv-brand,.inv-title,.inv-meta>div,.inv-strip{display:flex;flex-direction:column}
+.inv-brand b{font-size:28px;font-style:italic;font-weight:700;line-height:1.1}
+.inv-brand em{color:#f5c400}
+.inv-brand span{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#f5c400}
+.inv-title{margin-left:auto;text-align:right;font-size:13px}
+.inv-title b{font-size:26px;letter-spacing:.12em;color:#f5c400}
+.inv-body{padding:22px 24px}
+.inv-meta{display:flex;gap:30px;flex-wrap:wrap;margin-bottom:18px}
+.inv-meta>div:not(.inv-stamp){border-left:4px solid #f5c400;padding-left:12px}
+.inv-meta small{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#666}
+.inv-meta b{font-size:16px}
+.inv-stamp{margin-left:auto;align-self:center;border:2px solid;border-radius:6px;padding:4px 14px;font-weight:700;letter-spacing:.08em;justify-content:center}
+.inv-stamp.paid{color:#1a7a43}.inv-stamp.due{color:#bf2f2d}
+table.inv-items{width:100%}
+.inv-items th{background:#111!important;color:#f5c400;border-radius:0!important}
+.inv-items td{border-bottom:1px solid #e3e5ea;padding:10px 14px;vertical-align:top}
+.inv-items td:first-child{color:#888;width:30px}
+.inv-items td:nth-child(2){width:100%;white-space:normal}
+.inv-items small{display:block;font-size:11.5px;color:#777}
+.inv-totals{display:grid;grid-template-columns:auto auto;gap:6px 28px;justify-content:end;margin-top:16px;text-align:right}
+.inv-totals span{color:#555;text-align:left}
+.inv-totals .grand{background:#f5c400;color:#111;font-size:18px;font-weight:700;padding:8px 12px;margin:2px -14px}
+.inv-totals span.grand{margin-right:-28px}
+.inv-sign{display:flex;justify-content:space-between;gap:40px;margin-top:52px;font-size:12px;color:#555}
+.inv-sign span{border-top:1px solid #999;padding-top:6px;min-width:170px;text-align:center}
+.inv-strip{background:#000;color:#ddd;text-align:center;padding:12px;font-size:12px;border-top:4px solid #f5c400}
+.inv-strip b{color:#f5c400;font-size:13px}
+.lg-print{color:#111}
+.lg-head{display:flex;align-items:center;gap:14px;border-bottom:4px solid #f5c400;padding-bottom:12px;margin-bottom:14px}
+.lg-head img{background:#000;border-radius:8px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.lg-head div{display:flex;flex-direction:column;font-size:12px}
+.lg-head b{font-size:17px}
+.lg-head .r{margin-left:auto;text-align:right}
+.pgsheet,.pgsheet>*>tr>td{width:100%;border:0;padding:0;border-collapse:collapse}
+.pgsheet>thead div,.pgsheet>tfoot div{height:10mm}
 #printArea{display:none}
 
 @media (max-width:760px){
@@ -459,13 +480,29 @@ td.empty{text-align:center;padding:28px 14px;color:var(--ink-3)}
 .acc-total{font-size:22px}
 .acc-h{display:flex;justify-content:space-between;font-size:14px;margin:8px 0 0}
 .linkbtn{border:0;background:none;padding:0;text-align:left;font:500 15px var(--font);color:var(--ink);cursor:pointer;text-decoration:underline;text-decoration-color:var(--line)}
-.acct-head{display:flex;flex-direction:column;margin-bottom:12px;font-size:13.5px;color:var(--ink-2)}
-.acct-head b{font-size:17px;color:var(--ink)}
+.acct-head{display:flex;flex-direction:column;margin:4px 0 14px;color:var(--ink-3);font-size:14px}
+.acct-head b{font-size:18px;color:var(--ink)}
+.lg-check{display:flex;align-items:center;gap:7px;font-size:14px}
+.lg-check input{width:17px;height:17px}
 .acct-wrap{overflow-x:auto}
-table.acct{min-width:760px;font-size:13.5px}
-table.acct th,table.acct td{border:1px solid var(--line);border-radius:0!important;padding:7px 9px;white-space:nowrap}
-table.acct td:nth-child(3){white-space:normal;min-width:220px}
-table.acct tr.item td{color:var(--ink-2);font-size:12.5px;padding-top:3px;padding-bottom:3px}
+table.acct{min-width:640px;font-size:14px}
+table.acct td{padding:12px 14px;vertical-align:top}
+table.acct td:not(:nth-child(3)){white-space:nowrap}
+table.acct td:nth-child(3){width:100%}
+.lg-cat{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin-top:6px}
+.lg-item{font-size:13px;color:var(--ink-2)}
+.lg-item span{color:var(--ink-3);margin-left:6px}
 table.acct tr.tot td{font-weight:700;background:var(--surface-2)}
 .mi-line{display:grid;grid-template-columns:2fr 1.2fr .7fr 1fr 1fr auto;gap:8px;align-items:end;margin-bottom:8px}
 @media(max-width:760px){.mi-line{grid-template-columns:1fr 1fr}}
+
+@media(max-width:560px){.inv-band{flex-wrap:wrap}.inv-title{margin-left:0;text-align:left;width:100%}.inv-items td,.inv-items th{padding:8px 6px}}
+@page{margin:0}
+@media print{
+  body.print-invoice #printArea{padding:0 10mm!important}
+  body.print-invoice{--ink:#111;--ink-2:#333;--ink-3:#555;--line:#ddd;--surface-2:#f1f2f5}
+  body.print-page .content{padding:10mm!important}
+  table.acct{min-width:0;font-size:12px}
+  table.acct td{padding:7px 8px}
+  table.acct tr{break-inside:avoid}
+}
